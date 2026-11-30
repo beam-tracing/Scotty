@@ -161,6 +161,11 @@ def test_from_MAST_saved(tmp_path):
 # ------------------------------------------------------- after 4.0.0rc1
 
 
+def time_warnings(record):
+    """The warnings in ``record`` that ``equil_time`` is far from the times"""
+    return [w for w in record if "nearest time" in str(w.message)]
+
+
 @pytest.mark.parametrize(
     ("constructor", "make_file"),
     [
@@ -174,7 +179,7 @@ def test_a_time_far_from_the_file_warns(tmp_path, constructor, make_file):
     it warns, pointing at the caller's line (this file)"""
     with pytest.warns(UserWarning, match="nearest time.*0.3.*units") as record:
         constructor(make_file(tmp_path, True), 200)
-    assert record[0].filename == __file__
+    assert time_warnings(record)[0].filename == __file__
 
 
 @pytest.mark.parametrize("time", [0.2, 0.23, 0.33])
@@ -189,7 +194,7 @@ def test_from_MAST_saved_warns_for_a_time_far_from_the_file(tmp_path):
     with pytest.warns(UserWarning, match="nearest time.*0.3.*units") as record:
         with np.errstate(invalid="ignore"):  # the fixture has no field at 0.3
             EFITField.from_MAST_saved(path, 200)
-    assert record[0].filename == __file__
+    assert time_warnings(record)[0].filename == __file__
 
 
 def test_a_saved_density_fit_far_in_time_warns():
@@ -200,7 +205,15 @@ def test_a_saved_density_fit_far_in_time_warns():
         get_parameters_for_Scotty(
             "DBS_NSTX_MAST", 55.0, find_ne_method="tanh", shot=29908, equil_time=160
         )
-    assert record[0].filename == __file__
+    assert time_warnings(record)[0].filename == __file__
+
+
+def test_ne_settings_called_directly_warns_at_its_caller():
+    from scotty.init_bruv import ne_settings
+
+    with pytest.warns(UserWarning, match="saved density fits") as record:
+        ne_settings("DBS_NSTX_MAST", 29908, 160, "tanh")
+    assert time_warnings(record)[0].filename == __file__
 
 
 def test_delta_R_and_delta_Z_are_deprecated(tmp_path):

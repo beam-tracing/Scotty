@@ -650,7 +650,9 @@ def get_parameters_for_Scotty(
         parameters["ne_data_path"] = data_path / "ne.dat"
         parameters["density_fit_method"] = "smoothing-spline-file"
     elif find_ne_method is not None:
-        density_fit = ne_settings(diagnostic, shot, equil_time, find_ne_method)
+        density_fit = ne_settings(
+            diagnostic, shot, equil_time, find_ne_method, stacklevel=4
+        )
         if density_fit.fit is not None:
             parameters["density_fit_method"] = density_fit.fit
 
@@ -739,6 +741,7 @@ def ne_settings(
     shot: Optional[int],
     time: Optional[float],
     find_ne_method: Optional[str],
+    stacklevel: int = 3,
 ) -> DensityFitParameters:
     """A density fit saved in `DENSITY_FIT_PARAMETERS`, at the saved time
     nearest ``time``
@@ -753,6 +756,9 @@ def ne_settings(
         Time, in s
     find_ne_method : str or None
         Name of the fit, for example ``"tanh"``
+    stacklevel : int
+        Passed to `warnings.warn` for the warning that ``time`` is far from
+        the saved times: 3 points at the caller of this function
 
     Returns
     -------
@@ -798,7 +804,7 @@ def ne_settings(
         ne_fit_times,
         time,
         f"the saved density fits ({diagnostic}, shot {shot}, '{find_ne_method}')",
-        stacklevel=4,
+        stacklevel=stacklevel,
     )
 
     ne_fit = ne_fits[nearest_time_idx]

@@ -431,7 +431,7 @@ def _nearest_time_index(
                 f"`equil_time` = {equil_time} is {distance:g} from the nearest "
                 f"time in {source}, {times[index]}, which is taken; the "
                 f"times run from {times.min()} to {times.max()}, "
-                f"{spacing:g} apart. Is `equil_time` in the file's units?",
+                f"{spacing:g} apart. Is `equil_time` in the same units as these times?",
                 UserWarning,
                 stacklevel=stacklevel,
             )

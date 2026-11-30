@@ -1564,8 +1564,9 @@ def poloidal_flux_along_ray_line(
     Returns
     -------
     float or (N,) array
-        Normalised poloidal flux at `tau`, or NaN outside the field. For an
-        array of `tau` entirely outside the field, a single NaN
+        Normalised poloidal flux at `tau`. A point outside the field gets
+        the first value inside it (see `tau`); a single `tau` outside the
+        field, or an array of `tau` entirely outside it, gives a single NaN
     """
 
     positions = ray_line(

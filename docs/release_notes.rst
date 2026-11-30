@@ -17,6 +17,7 @@ Bug fixes
 - `scotty.plotting.plot_3d_flux_surfaces`, and so
   `scotty.plotting.plot_3d_beam_in_plasma`, work for a cylindrical field:
   they called ``field.poloidal_flux``, which no field has (#204).
+
 Changes
 ~~~~~~~
 
