@@ -1,5 +1,6 @@
 """Tests for the fixes made between 4.0.0rc1 and 4.0.0: the four points of
-issue #204. Each test fails on master a227f45 (4.0.0rc1) before the fix.
+issue #204. Each test fails on master a227f45 (4.0.0rc1) before the fix,
+except the H = +0.5 case, which checks that the old warning still comes.
 The field-file warnings (time slice far from `equil_time`, deprecated
 `delta_R`/`delta_Z`) are tested in tests/test_field_files.py"""
 
@@ -53,13 +54,15 @@ def test_assign_hamiltonians_warns_for_a_large_H_of_either_sign(caplog, H_val):
     assert "may not be selected correctly" in caplog.text
 
 
-def test_assign_hamiltonians_is_quiet_when_H_is_the_smaller(caplog):
-    """A large negative H_other is not a reason to warn"""
+def test_assign_hamiltonians_is_quiet_when_H_other_is_larger(caplog):
+    """|H| = 0.5 is below |H_other| = 1: the other mode is further from its
+    dispersion relation, so the mode is right. rc1 compared signed values
+    (0.5 > -1) and warned"""
     q, K = np.zeros(3), np.zeros(3)
     with caplog.at_level(logging.WARNING, logger="scotty.hamiltonian"):
-        H, H_other = assign_hamiltonians(-1, constant(-0.5), constant(1e-9), q, K)
+        H, H_other = assign_hamiltonians(-1, constant(-1.0), constant(0.5), q, K)
     assert caplog.text == ""
-    assert H(q, K) == 1e-9 and H_other(q, K) == -0.5
+    assert H(q, K) == 0.5 and H_other(q, K) == -1.0
 
 
 # ------------------------------------- #204: 3D flux surfaces, cylindrical

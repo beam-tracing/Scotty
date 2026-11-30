@@ -1563,8 +1563,9 @@ def poloidal_flux_along_ray_line(
 
     Returns
     -------
-    float
-        Normalised poloidal flux at `tau`, or NaN outside the field
+    float or (N,) array
+        Normalised poloidal flux at `tau`, or NaN outside the field. For an
+        array of `tau` entirely outside the field, a single NaN
     """
 
     positions = ray_line(
@@ -1592,7 +1593,7 @@ def poloidal_flux_along_ray_line(
         poloidal_flux = _field_cart_polflux(positions[0], positions[1], positions[2])
         if np.all(np.isnan(poloidal_flux)):
             _printmsg = "\n".join(
-                f"            - [{position}]" for position in positions.T
+                f"            - [{arr2str(position)}]" for position in positions.T
             )
             log.warning(f"""
         Poloidal fluxes are NaNs at all points queried: [X,Y,Z] = \n{_printmsg}

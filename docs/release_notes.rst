@@ -10,15 +10,22 @@ Bug fixes
 - `scotty.fun_general.poloidal_flux_along_ray_line` gives the right fluxes
   for an array of ``tau``: it read the (3, N) positions of
   `scotty.fun_general.ray_line` as (N, 3) (#204).
-- `scotty.hamiltonian.assign_hamiltonians` warns when the size of H at the
-  launch is above ``tol_H``; a large negative H gave no warning (#204).
+- `scotty.hamiltonian.assign_hamiltonians` warns when, where the solver
+  starts, the size of H is above ``tol_H`` and above that of the other mode's
+  H. It compared signed values, so a large negative H gave no warning, and a
+  large positive H warned even when the other mode's was larger (#204).
 - `scotty.plotting.plot_3d_flux_surfaces`, and so
   `scotty.plotting.plot_3d_beam_in_plasma`, work for a cylindrical field:
   they called ``field.poloidal_flux``, which no field has (#204).
-- The field constructors that read a file with several times warn when
-  ``equil_time`` is further from the nearest time in the file, which they
-  take, than the file's time spacing, as when ``equil_time`` is in ms and the
-  file's times are in s.
+Changes
+~~~~~~~
+
+- The field constructors that read a file with several times, and
+  `scotty.init_bruv.get_parameters_for_Scotty` for a saved density fit, warn
+  when ``equil_time`` is further from the nearest time, which they take, than
+  the median time spacing. This catches ``equil_time`` in ms for times in s.
+  The reverse, s for times in ms, passes silently when there is a time within
+  one spacing of 0.
 
 Deprecations
 ~~~~~~~~~~~~

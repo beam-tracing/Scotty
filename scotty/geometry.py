@@ -404,18 +404,21 @@ def _time_index(
         raise ValueError(
             f"'{filename}' has several times ('{time_key}'): give `equil_time`"
         )
-    return _nearest_time_index(loadfile[time_key], equil_time, filename, stacklevel=4)
+    return _nearest_time_index(
+        loadfile[time_key], equil_time, f"'{filename}'", stacklevel=4
+    )
 
 
 def _nearest_time_index(
-    times: ArrayLike, equil_time: float, filename: PathLike, stacklevel: int = 3
+    times: ArrayLike, equil_time: float, source: str, stacklevel: int = 3
 ) -> int:
     """Index of the time in ``times`` nearest ``equil_time``. Warns if that
     time is further from ``equil_time`` than the median spacing of
-    ``times``, as a time in the wrong units (ms for s, say) gives: the
-    nearest time is then the first or the last in the file. A file with one
-    time is not checked. ``stacklevel`` makes the warning point at the
-    user's call"""
+    ``times``. That catches ms given for times in s (the nearest time is then
+    the last), but not always s given for times in ms: it passes silently
+    when the file has a time within one spacing of 0. A single time is not
+    checked. ``source`` names the times in the warning (a file name, in
+    quotes); ``stacklevel`` makes the warning point at the user's call"""
     times = np.asarray(times)
     index = find_nearest(times, equil_time)
     log.info(f"Field at time {times[index]} (nearest to {equil_time})")
@@ -426,8 +429,8 @@ def _nearest_time_index(
         if distance > spacing:
             warnings.warn(
                 f"`equil_time` = {equil_time} is {distance:g} from the nearest "
-                f"time in '{filename}', {times[index]}, which is taken; the "
-                f"file's times run from {times.min()} to {times.max()}, "
+                f"time in {source}, {times[index]}, which is taken; the "
+                f"times run from {times.min()} to {times.max()}, "
                 f"{spacing:g} apart. Is `equil_time` in the file's units?",
                 UserWarning,
                 stacklevel=stacklevel,
@@ -688,6 +691,8 @@ class EFITField(InterpolatedField_Cylindrical):
         self.interp_order = interp_order
 
         _warn_unused_deltas(delta_R, delta_Z)
+        # Kept as attributes for old code that reads them; the spline
+        # derivatives ignore them
         self.delta_R = delta_R or 1e-4
         self.delta_Z = delta_Z or 1e-4
 
@@ -757,7 +762,7 @@ class EFITField(InterpolatedField_Cylindrical):
         # deep, such as output/profiles2D/poloidalFlux
         with h5py.File(filename, "r") as efitpp:
             efitpp_times = efitpp["time"][:]
-            time_idx = _nearest_time_index(efitpp_times, equil_time, filename)
+            time_idx = _nearest_time_index(efitpp_times, equil_time, f"'{filename}'")
             log.info(f"EFIT++ time {efitpp_times[time_idx]}")
 
             profiles2D = efitpp["output/profiles2D"]
@@ -842,7 +847,7 @@ class EFITField(InterpolatedField_Cylindrical):
             # On time base B
             unnorm_psi_all_times = loadfile["poloidal_flux_unnormalised"]
 
-        t_base_B_idx = _nearest_time_index(t_base_B, equil_time, filename)
+        t_base_B_idx = _nearest_time_index(t_base_B, equil_time, f"'{filename}'")
         # Get the same time slice
         t_base_C_idx = find_nearest(t_base_C, t_base_B[t_base_B_idx])
         log.info(f"EFIT time {t_base_B[t_base_B_idx]}")

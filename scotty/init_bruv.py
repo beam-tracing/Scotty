@@ -24,7 +24,11 @@ from scotty.fun_general import (
     genray_angles_from_mirror_angles,
     freq_GHz_to_wavenumber,
 )
-from scotty.geometry import REMOVED_FIND_B_METHODS, removed_find_B_method_error
+from scotty.geometry import (
+    REMOVED_FIND_B_METHODS,
+    _nearest_time_index,
+    removed_find_B_method_error,
+)
 from scotty.profile_fit import QuadraticFit, TanhFit, PolynomialFit, ProfileFit
 from typing import Callable, Dict, NamedTuple, Optional, Any, Literal
 from scotty.typing import PathLike
@@ -789,7 +793,13 @@ def ne_settings(
     ne_fits = method_parameters["fit"]
     ne_fit_times = method_parameters["time_ms"]
 
-    nearest_time_idx = find_nearest(ne_fit_times, time)
+    # stacklevel 4: the warning points at the call of `get_parameters_for_Scotty`
+    nearest_time_idx = _nearest_time_index(
+        ne_fit_times,
+        time,
+        f"the saved density fits ({diagnostic}, shot {shot}, '{find_ne_method}')",
+        stacklevel=4,
+    )
 
     ne_fit = ne_fits[nearest_time_idx]
     ne_fit_time = ne_fit_times[nearest_time_idx]

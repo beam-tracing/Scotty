@@ -185,8 +185,22 @@ def test_a_time_near_the_file_does_not_warn(tmp_path, recwarn, time):
 
 
 def test_from_MAST_saved_warns_for_a_time_far_from_the_file(tmp_path):
-    with pytest.warns(UserWarning, match="nearest time.*0.3.*units"):
-        EFITField.from_MAST_saved(MAST_file(tmp_path), 200)
+    path = MAST_file(tmp_path)
+    with pytest.warns(UserWarning, match="nearest time.*0.3.*units") as record:
+        with np.errstate(invalid="ignore"):  # the fixture has no field at 0.3
+            EFITField.from_MAST_saved(path, 200)
+    assert record[0].filename == __file__
+
+
+def test_a_saved_density_fit_far_in_time_warns():
+    """The saved fits' times are in s; 160 (ms) takes the last fit, 0.29"""
+    from scotty.init_bruv import get_parameters_for_Scotty
+
+    with pytest.warns(UserWarning, match="saved density fits.*0.29.*units") as record:
+        get_parameters_for_Scotty(
+            "DBS_NSTX_MAST", 55.0, find_ne_method="tanh", shot=29908, equil_time=160
+        )
+    assert record[0].filename == __file__
 
 
 def test_delta_R_and_delta_Z_are_deprecated(tmp_path):
