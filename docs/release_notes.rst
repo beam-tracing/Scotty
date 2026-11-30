@@ -36,20 +36,30 @@ Bug fixes
 - `scotty.plotting.plot_3d_flux_surfaces` takes None limits (the field's own
   grid) without crashing; the plot's axes span the grid it drew, and its
   title is "Flux surfaces", not "Testing" (#205).
-- `scotty.launch.find_plasma_entry_position` raises its "does not intersect
-  the plasma" `RuntimeError`, naming the closest point, when the launch line
-  runs away from the plasma from an antenna inside the field's domain, so
-  that the flux on the line is smallest at the antenna. It raised a
-  `ValueError` from `scipy.interpolate.CubicSpline` ("`x` must be strictly
-  increasing sequence") (#205). The error message now has a space after its
-  comma.
+- `scotty.launch.find_plasma_entry_position` (a vacuum launch's search for
+  the plasma entry along the launch line):
+
+  - raises its "does not intersect the plasma" `RuntimeError`, naming the
+    closest point, when the line runs away from the plasma from an antenna
+    inside the field's domain. It raised a `ValueError` from
+    `scipy.interpolate.CubicSpline` ("`x` must be strictly increasing
+    sequence") (#205).
+  - raises a `RuntimeError` saying that the line starts inside the plasma
+    when the antenna is inside it, or the line enters the field's domain
+    inside it, rather than the same `ValueError`, a "does not intersect"
+    error, or an error about ``boundary_adjust``.
+  - finds the closest point of a line that misses the plasma between the
+    samples next to the smallest sampled flux. It was searched for along the
+    whole line, which could give NaN when the closest point is at the edge
+    of the field's grid.
 
 Removed
 ~~~~~~~
 
-- The ``Preprocessing`` folder: six scripts from 2019 for fitting and
-  writing density profiles and plotting topfiles, with paths to files on one
-  computer. Scotty does not import them. The ``v3`` branch keeps them.
+- The ``Preprocessing`` folder: six scripts, started in 2019, for fitting and
+  writing density profiles and plotting topfiles, with hard-coded paths to
+  the author's own files. Scotty does not import them. The ``v3`` branch
+  keeps them.
 
 Documentation
 ~~~~~~~~~~~~~

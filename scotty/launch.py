@@ -95,7 +95,11 @@ def find_plasma_entry_position(
 
     The launch angles are in the TORBEAM convention, measured from the local
     R at the antenna (`launch_direction_cartesian`), so the antenna can be at
-    any zeta."""
+    any zeta.
+
+    Raises a `RuntimeError` if the launch line does not reach
+    `poloidal_flux_enter` (naming its closest point), or starts inside the
+    plasma, or enters the field's domain inside it."""
 
     log.info(f"Finding plasma entry position")
 
@@ -180,14 +184,34 @@ def find_plasma_entry_position(
     start_idx = np.where(~np.isnan(poloidal_flux_arr))[0][0]
     stop_idx = np.nanargmin(poloidal_flux_arr)
 
-    # If the flux is smallest where the line enters the field's domain (for
-    # example at the antenna, when the line runs away from the plasma), or
-    # nowhere on the line reaches `poloidal_flux_enter`, the line misses the
-    # plasma. Check this before refining: with `stop_idx == start_idx` the
-    # refined distances would all be equal, which `CubicSpline` rejects. The
-    # closest approach is refined between the samples next to the smallest
+    # A line that starts inside the plasma, or enters the field's domain
+    # there, has no vacuum part to search: say so (the refined search below
+    # would find no crossing, or a crossing on the way out)
 
-    if stop_idx <= start_idx or poloidal_flux_arr[stop_idx] > poloidal_flux_enter:
+    if poloidal_flux_arr[start_idx] <= poloidal_flux_enter:
+        _q = _ray_line_wrapper(distance_arr[start_idx])
+        _str = (
+            f"[X,Y,Z] = {arr2str(_q)}"
+            if cart
+            else f"[R,zeta,Z] = {arr2str(find_q_labframe_cart_to_cyl(_q))}"
+        )
+        raise RuntimeError(
+            f"The launch line starts inside the plasma: at {_str}, where it starts "
+            f"or enters the field's domain, the poloidal flux is "
+            f"{poloidal_flux_arr[start_idx]:.6g} <= `poloidal_flux_enter` = "
+            f"{poloidal_flux_enter}. Move the antenna out of the plasma, or use "
+            "`launch_flag` = 'plasma' to launch from inside it"
+        )
+
+    # If no sample reaches `poloidal_flux_enter`, refine the smallest flux
+    # between the samples next to the smallest sample. If it still stays above
+    # `poloidal_flux_enter`, the line misses the plasma. This includes a line
+    # whose flux is smallest at its first sample (`stop_idx == start_idx`, for
+    # example from an antenna inside the field's domain, running away from the
+    # plasma), for which the refined distances below would all be equal, which
+    # `CubicSpline` rejects. If the refined flux does reach it, the line just
+    # grazes the plasma, and the search goes on up to that point
+    if poloidal_flux_arr[stop_idx] > poloidal_flux_enter:
         lower = distance_arr[max(stop_idx - 1, start_idx)]
         upper = distance_arr[min(stop_idx + 1, num_points - 1)]
         minimum = minimize_scalar(
@@ -195,16 +219,25 @@ def find_plasma_entry_position(
             bounds=(lower, upper),
             method="bounded",
         )
-        closest = (
-            minimum.x
-            if np.isfinite(minimum.fun)
-            and minimum.fun <= poloidal_flux_arr[stop_idx] - poloidal_flux_enter
-            else distance_arr[stop_idx]
-        )
-        raise _does_not_intersect(closest)
+        if np.isfinite(minimum.fun) and minimum.fun <= 0:
+            stop_distance_grazing = minimum.x
+        else:
+            closest = (
+                minimum.x
+                if np.isfinite(minimum.fun)
+                and minimum.fun <= poloidal_flux_arr[stop_idx] - poloidal_flux_enter
+                else distance_arr[stop_idx]
+            )
+            raise _does_not_intersect(closest)
+    else:
+        stop_distance_grazing = None
 
     start_distance = distance_arr[start_idx]
-    stop_distance = distance_arr[stop_idx]
+    stop_distance = (
+        distance_arr[stop_idx]
+        if stop_distance_grazing is None
+        else stop_distance_grazing
+    )
 
     # With the distances of the start and end points, we now create a
     # refined array, get the corresponding poloidal flux values, and

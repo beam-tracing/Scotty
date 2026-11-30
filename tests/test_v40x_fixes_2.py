@@ -4,6 +4,7 @@ grid (B13), `plot_3d_flux_surfaces` with the field's own grid, the flux
 along a straight line that crosses the field's grid, and the plasma entry
 search on a launch line that misses the plasma"""
 
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -196,9 +197,16 @@ def test_entry_search_on_a_line_running_away_from_the_plasma(
     assert "[R,zeta,Z] = [2.4, 0. , 0. ]" in str(error.value)
 
 
+def _numbers_in(message, after):
+    """The numbers in `message` after the text `after`"""
+    tail = message.split(after, 1)[1]
+    return [float(x) for x in re.findall(r"-?\d+\.?\d*(?:e[-+]?\d+)?", tail)]
+
+
 def test_entry_search_on_a_line_passing_the_plasma(circular_field):
-    """A line that passes over the plasma (closest at R = 2.175 m, Z = 0.390
-    m, flux 2.43) raises the same error, at its closest approach"""
+    """A line that passes over the plasma raises the same error, at its
+    closest approach to the axis: 0.45 m from the axis at R = 2.175 m, Z =
+    0.390 m, where the flux is (0.45 / 0.5)^2 = 2.43"""
     with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
         find_plasma_entry_position(
             -60.0,
@@ -208,8 +216,79 @@ def test_entry_search_on_a_line_passing_the_plasma(circular_field):
             circular_field,
             1.0,
         )
-    assert "[R,zeta,Z] = [2.175    , 0.       , 0.3897114]" in str(error.value)
-    assert "boundary = 1.43" in str(error.value)
+    point = _numbers_in(str(error.value), "[R,zeta,Z] =")[:3]
+    assert_allclose(point, [2.175, 0.0, 0.45 * np.sqrt(3) / 2], atol=1e-6)
+    (distance,) = _numbers_in(str(error.value), "boundary =")
+    assert_allclose(distance, 1.43, rtol=1e-9)
+
+
+def test_entry_search_on_a_line_grazing_the_plasma(circular_field):
+    """A line that passes 0.49999 m from the axis enters the plasma, between
+    the 1 cm samples of the search, at the exact crossing"""
+    r_min = 0.49999
+    entry = find_plasma_entry_position(
+        -np.degrees(np.arcsin(r_min / 0.9)),
+        0.0,
+        np.array([2.4, 0.0, 0.0]),
+        "vacuum_analytic",
+        circular_field,
+        1.0,
+    )
+    # Along the line, the distance from the antenna to the closest approach
+    # is sqrt(0.9^2 - r_min^2), and the crossing is sqrt(0.5^2 - r_min^2)
+    # before it
+    distance = np.sqrt(0.9**2 - r_min**2) - np.sqrt(0.5**2 - r_min**2)
+    direction = np.array([-np.sqrt(0.9**2 - r_min**2), r_min]) / 0.9
+    R, Z = np.array([2.4, 0.0]) + distance * direction
+    assert_allclose(entry, [R, 0.0, Z], atol=1e-6)
+
+
+@pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])
+def test_entry_search_from_inside_the_plasma(circular_field, toroidal_deg):
+    """An antenna at R = 1.9 m (flux 0.64) is inside the plasma, whichever
+    way it points: the search says so"""
+    with pytest.raises(RuntimeError, match="starts inside the plasma"):
+        find_plasma_entry_position(
+            0.0,
+            toroidal_deg,
+            np.array([1.9, 0.0, 0.0]),
+            "vacuum_analytic",
+            circular_field,
+            1.0,
+        )
+
+
+def test_entry_search_entering_the_grid_inside_the_plasma(slab_on_a_grid):
+    """From X = 0.01 m, outside the slab's grid, along +X, the line enters the
+    grid at X = 0.02 m, where the flux is 0.143, inside the plasma"""
+    with pytest.raises(RuntimeError, match="starts inside the plasma"):
+        find_plasma_entry_position(
+            0.0,
+            180.0,
+            np.array([0.01, 0.0, 0.0]),
+            "vacuum_analytic",
+            slab_on_a_grid,
+            1.0,
+        )
+
+
+def test_entry_search_missing_at_the_far_edge_of_the_grid(slab_on_a_grid):
+    """From X = 0.6 m along -X, with `poloidal_flux_enter` = 0.1, the flux is
+    smallest (0.143) where the line leaves the grid at X = 0.02 m: the
+    closest point is there, not NaN"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
+        find_plasma_entry_position(
+            0.0,
+            0.0,
+            np.array([0.6, 0.0, 0.0]),
+            "vacuum_analytic",
+            slab_on_a_grid,
+            0.1,
+        )
+    point = _numbers_in(str(error.value), "[X,Y,Z] =")[:3]
+    assert_allclose(point, [0.02, 0.0, 0.0], atol=1e-5)
+    (distance,) = _numbers_in(str(error.value), "boundary =")
+    assert_allclose(distance, 0.02 / L - 0.1, atol=1e-4)
 
 
 def test_entry_search_still_finds_the_entry(circular_field):
