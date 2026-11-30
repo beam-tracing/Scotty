@@ -24,21 +24,38 @@ FIELD = CircularFluxSurfaceField(
 # ------------------------------------------- #204: flux along the ray line
 
 
-def test_poloidal_flux_along_ray_line_takes_an_array_of_tau():
+def test_poloidal_flux_along_ray_line_takes_an_array_of_distances():
     """`ray_line` returns (3, N); the flux took its columns as X, Y, Z"""
     launch = (1.9, 0.1, 0.05)
     angles = (4.0, 2.0)  # poloidal, toroidal, TORBEAM convention, degrees
-    tau = np.array([0.0, 0.1, 0.2, 0.3])
-    flux = poloidal_flux_along_ray_line(*launch, tau, *angles, FIELD.polflux_cartesian)
+    distances = np.array([0.0, 0.1, 0.2, 0.3])
+    flux = poloidal_flux_along_ray_line(
+        *launch, distances, *angles, FIELD.polflux_cartesian
+    )
     one_by_one = [
-        poloidal_flux_along_ray_line(*launch, t, *angles, FIELD.polflux_cartesian)
-        for t in tau
+        poloidal_flux_along_ray_line(*launch, d, *angles, FIELD.polflux_cartesian)
+        for d in distances
     ]
-    assert flux.shape == tau.shape
+    assert flux.shape == distances.shape
     assert_allclose(flux, one_by_one, rtol=1e-12)
     # and the points are the ones `ray_line` gives
-    X, Y, Z = ray_line(*launch, tau, *angles)
+    X, Y, Z = ray_line(*launch, distances, *angles)
     assert_allclose(flux, FIELD.polflux_cartesian(X, Y, Z), rtol=1e-12)
+
+
+def test_ray_line_distance_is_in_metres_and_named():
+    """The argument is the distance along the line, so the points are that
+    far from the launch position; it is passed as `distance_along_line`"""
+    launch = np.array([1.9, 0.1, 0.05])
+    points = ray_line(
+        *launch,
+        distance_along_line=np.array([0.3, 0.7]),
+        poloidal_launch_angle_deg_Torbeam=4.0,
+        toroidal_launch_angle_deg_Torbeam=2.0,
+    )
+    assert_allclose(
+        np.linalg.norm(points.T - launch, axis=1), [0.3, 0.7], rtol=1e-12
+    )
 
 
 # ------------------------------------------ #204: Hamiltonian assignment

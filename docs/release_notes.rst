@@ -8,7 +8,7 @@ Bug fixes
 ~~~~~~~~~
 
 - `scotty.fun_general.poloidal_flux_along_ray_line` gives the right fluxes
-  for an array of ``tau``: it read the (3, N) positions of
+  for an array of distances: it read the (3, N) positions of
   `scotty.fun_general.ray_line` as (N, 3) (#204).
 - `scotty.hamiltonian.assign_hamiltonians` warns when, where the solver
   starts, the size of H is above ``tol_H`` and above that of the other mode's
@@ -22,6 +22,13 @@ Bug fixes
 Changes
 ~~~~~~~
 
+- The distance argument of `scotty.fun_general.ray_line`,
+  `scotty.fun_general.poloidal_flux_along_ray_line` and
+  `scotty.fun_general.poloidal_flux_difference_along_ray_line` is renamed
+  from ``tau`` to ``distance_along_line``. It is the distance in m along the
+  straight line from the launch position, not the ray parameter ``tau`` of
+  the beam tracing. Calls that pass it by position are unaffected; calls
+  that pass ``tau=`` by keyword must use the new name.
 - The field constructors that read a file with several times, and
   `scotty.init_bruv.get_parameters_for_Scotty` for a saved density fit, warn
   when ``equil_time`` is further from the nearest time, which they take, than
