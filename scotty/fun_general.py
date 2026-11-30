@@ -1486,22 +1486,27 @@ def ray_line(
     q_X_launch: float,
     q_Y_launch: float,
     q_Z_launch: float,
-    tau: Union[float, int, FloatArray],
+    distance_along_line: Union[float, int, FloatArray],
     poloidal_launch_angle_deg_Torbeam: float,
     toroidal_launch_angle_deg_Torbeam: float,
 ) -> FloatArray:
     """
-    Calculates the position vectors of a straight-line trajectory
-    parametrised by `tau` from a launch position `(q_X_launch, q_Y_launch,
-    q_Z_launch)` with launch angles `poloidal_launch_angle_deg_Torbeam`
-    and `toroidal_launch_angle_deg_Torbeam`
+    Points on the straight line from the launch position `(q_X_launch,
+    q_Y_launch, q_Z_launch)` along the launch direction given by
+    `poloidal_launch_angle_deg_Torbeam` and
+    `toroidal_launch_angle_deg_Torbeam` (`launch_direction_cartesian`).
+
+    .. versionchanged:: 4.0.0
+       The distance argument was called ``tau``, which is also the name of
+       the ray parameter of the beam tracing, a different quantity.
 
     Parameters
     ----------
     q_X_launch, q_Y_launch, q_Z_launch : float
-        Position of the launch position
-    tau : float, int, FloatArray
-        Parameter of the ray trajectory
+        Launch position, in Cartesian coordinates, in m
+    distance_along_line : float, int, FloatArray
+        Distance along the line from the launch position, in m. Not the ray
+        parameter ``tau`` of the beam tracing
     poloidal_launch_angle_deg_Torbeam : float
         Poloidal launch angle, in the TORBEAM convention, in degrees
     toroidal_launch_angle_deg_Torbeam : float
@@ -1510,14 +1515,13 @@ def ray_line(
     Returns
     ----------
     output : (3,) or (3,N) FloatArray
-        Coordinates, in Cartesian, of the ray trajectory at points `tau`,
-        with the same length as `tau`
+        Cartesian coordinates of the points at `distance_along_line`, one
+        column per distance
     """
 
     XYZ_start = np.array([q_X_launch, q_Y_launch, q_Z_launch])
 
-    # This parametrises the ray in a line away from the antenna, along the
-    # launch K, at a/up to some values of the parameter `tau`
+    # The unit vector along the launch K, so `distance_along_line` is in m
     XYZ_step = launch_direction_cartesian(
         q_X_launch,
         q_Y_launch,
@@ -1525,7 +1529,7 @@ def ray_line(
         toroidal_launch_angle_deg_Torbeam,
     )
 
-    ray_line_positions = XYZ_start + np.outer(tau, XYZ_step)
+    ray_line_positions = XYZ_start + np.outer(distance_along_line, XYZ_step)
 
     return np.squeeze(ray_line_positions).T
 
@@ -1534,14 +1538,14 @@ def poloidal_flux_along_ray_line(
     q_X_launch: float,
     q_Y_launch: float,
     q_Z_launch: float,
-    tau: Union[float, int, FloatArray],
+    distance_along_line: Union[float, int, FloatArray],
     poloidal_launch_angle_deg_Torbeam: float,
     toroidal_launch_angle_deg_Torbeam: float,
     _field_cart_polflux: Callable,
 ) -> FloatArray:
     """
-    The poloidal flux at the point `tau` of the straight line from the
-    launch position `(q_X_launch, q_Y_launch, q_Z_launch)` along the launch
+    The poloidal flux at `distance_along_line` along the straight line from
+    the launch position `(q_X_launch, q_Y_launch, q_Z_launch)` along the launch
     angles (`ray_line`). Outside the field, where the flux is NaN, it
     returns NaN, with a warning.
 
@@ -1549,10 +1553,10 @@ def poloidal_flux_along_ray_line(
     ----------
     q_X_launch, q_Y_launch, q_Z_launch : float
         Launch position, in Cartesian coordinates
-    tau : float
-        Distance along the line from the launch position, in m. Only a
-        number gives the right value: an array of `tau` gives wrong values,
-        so call it once for each point
+    distance_along_line : float or array
+        Distance along the line from the launch position, in m (not the ray
+        parameter ``tau`` of the beam tracing). For an array, NaNs outside
+        the field are replaced by the first value inside it
     poloidal_launch_angle_deg_Torbeam : float
         Poloidal launch angle, in the TORBEAM convention, in degrees
     toroidal_launch_angle_deg_Torbeam : float
@@ -1563,15 +1567,18 @@ def poloidal_flux_along_ray_line(
 
     Returns
     -------
-    float
-        Normalised poloidal flux at `tau`, or NaN outside the field
+    float or (N,) array
+        Normalised poloidal flux at `distance_along_line`. A point outside
+        the field gets the first value inside it (see `distance_along_line`);
+        a single distance outside the field, or an array of distances
+        entirely outside it, gives a single NaN
     """
 
     positions = ray_line(
         q_X_launch,
         q_Y_launch,
         q_Z_launch,
-        tau,
+        distance_along_line,
         poloidal_launch_angle_deg_Torbeam,
         toroidal_launch_angle_deg_Torbeam,
     )
@@ -1588,12 +1595,11 @@ def poloidal_flux_along_ray_line(
             poloidal_flux = np.nan
 
     elif positions.ndim == 2:
-        poloidal_flux = _field_cart_polflux(
-            positions[:, 0], positions[:, 1], positions[:, 2]
-        )
+        # `ray_line` returns shape (3, N): one row each for X, Y, Z
+        poloidal_flux = _field_cart_polflux(positions[0], positions[1], positions[2])
         if np.all(np.isnan(poloidal_flux)):
             _printmsg = "\n".join(
-                f"            - [{position}]" for position in positions
+                f"            - [{arr2str(position)}]" for position in positions.T
             )
             log.warning(f"""
         Poloidal fluxes are NaNs at all points queried: [X,Y,Z] = \n{_printmsg}
@@ -1615,14 +1621,14 @@ def poloidal_flux_difference_along_ray_line(
     q_X_launch: float,
     q_Y_launch: float,
     q_Z_launch: float,
-    tau: Union[float, int, FloatArray],
+    distance_along_line: Union[float, int, FloatArray],
     poloidal_launch_angle_deg_Torbeam: float,
     toroidal_launch_angle_deg_Torbeam: float,
     _field_cart_polflux: Callable,
     poloidal_flux_enter: float,
 ) -> FloatArray:
     """
-    The poloidal flux at the point `tau` of the launch line, minus
+    The poloidal flux at `distance_along_line` along the launch line, minus
     `poloidal_flux_enter` (see `poloidal_flux_along_ray_line`): zero where
     the line reaches the plasma boundary
 
@@ -1630,9 +1636,9 @@ def poloidal_flux_difference_along_ray_line(
     ----------
     q_X_launch, q_Y_launch, q_Z_launch : float
         Launch position, in Cartesian coordinates
-    tau : float
-        Distance along the line from the launch position, in m (a number
-        only, as for `poloidal_flux_along_ray_line`)
+    distance_along_line : float or array
+        Distance along the line from the launch position, in m (as for
+        `poloidal_flux_along_ray_line`)
     poloidal_launch_angle_deg_Torbeam : float
         Poloidal launch angle, in the TORBEAM convention, in degrees
     toroidal_launch_angle_deg_Torbeam : float
@@ -1645,16 +1651,17 @@ def poloidal_flux_difference_along_ray_line(
 
     Returns
     -------
-    float
-        The poloidal flux at `tau` minus `poloidal_flux_enter`, or NaN
-        outside the field
+    float or (N,) array
+        The poloidal flux at `distance_along_line` minus
+        `poloidal_flux_enter`; outside the field, as
+        `poloidal_flux_along_ray_line`
     """
 
     poloidal_flux = poloidal_flux_along_ray_line(
         q_X_launch,
         q_Y_launch,
         q_Z_launch,
-        tau,
+        distance_along_line,
         poloidal_launch_angle_deg_Torbeam,
         toroidal_launch_angle_deg_Torbeam,
         _field_cart_polflux,

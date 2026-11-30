@@ -4,8 +4,54 @@ Release notes
 Unreleased
 ----------
 
+Bug fixes
+~~~~~~~~~
+
+- `scotty.fun_general.poloidal_flux_along_ray_line` gives the right fluxes
+  for an array of distances: it read the (3, N) positions of
+  `scotty.fun_general.ray_line` as (N, 3) (#204).
+- `scotty.hamiltonian.assign_hamiltonians` warns when, where the solver
+  starts, the size of H is above ``tol_H`` and above that of the other mode's
+  H. It compared signed values, so a large negative H gave no warning, and a
+  large positive H warned even when the other mode's was larger (#204).
+- `scotty.plotting.plot_3d_flux_surfaces`, and so
+  `scotty.plotting.plot_3d_beam_in_plasma`, no longer fail on
+  ``field.poloidal_flux``, which no field has: they use ``field.polflux``
+  (#204).
+
+Changes
+~~~~~~~
+
+- The distance argument of `scotty.fun_general.ray_line`,
+  `scotty.fun_general.poloidal_flux_along_ray_line` and
+  `scotty.fun_general.poloidal_flux_difference_along_ray_line` is renamed
+  from ``tau`` to ``distance_along_line``. It is the distance in m along the
+  straight line from the launch position, not the ray parameter ``tau`` of
+  the beam tracing. Calls that pass it by position are unaffected; calls
+  that pass ``tau=`` by keyword must use the new name.
+- The field constructors that read a file with several times, and
+  `scotty.init_bruv.get_parameters_for_Scotty` for a saved density fit, warn
+  when ``equil_time`` is further from the nearest time, which they take, than
+  the median time spacing. This catches ``equil_time`` in ms for times in s.
+  The reverse, s for times in ms, passes silently when there is a time within
+  one spacing of 0. Times that are not evenly spaced can warn for an
+  ``equil_time`` in the right units that is far from every time. A file or
+  fit with one time is not checked.
+
+Deprecations
+~~~~~~~~~~~~
+
+- ``delta_R`` and ``delta_Z`` of `scotty.geometry.EFITField` and its
+  constructors do nothing (the flux derivatives come from the spline). Giving
+  either now gives a ``FutureWarning``; they will be removed after Scotty 4.x
+  (#204).
+
 Packaging
 ~~~~~~~~~
+
+- The GitHub Actions workflows use the current versions of the actions
+  (``checkout``, ``setup-python``, ``git-auto-commit-action``), and the tests
+  run on Python 3.14 too.
 
 - A source archive without ``.git`` (such as GitHub's source zip of a
   release) installs: ``.git_archival.txt`` gives ``setuptools_scm`` the

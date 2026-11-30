@@ -24,7 +24,11 @@ from scotty.fun_general import (
     genray_angles_from_mirror_angles,
     freq_GHz_to_wavenumber,
 )
-from scotty.geometry import REMOVED_FIND_B_METHODS, removed_find_B_method_error
+from scotty.geometry import (
+    REMOVED_FIND_B_METHODS,
+    _nearest_time_index,
+    removed_find_B_method_error,
+)
 from scotty.profile_fit import QuadraticFit, TanhFit, PolynomialFit, ProfileFit
 from typing import Callable, Dict, NamedTuple, Optional, Any, Literal
 from scotty.typing import PathLike
@@ -646,7 +650,9 @@ def get_parameters_for_Scotty(
         parameters["ne_data_path"] = data_path / "ne.dat"
         parameters["density_fit_method"] = "smoothing-spline-file"
     elif find_ne_method is not None:
-        density_fit = ne_settings(diagnostic, shot, equil_time, find_ne_method)
+        density_fit = ne_settings(
+            diagnostic, shot, equil_time, find_ne_method, stacklevel=4
+        )
         if density_fit.fit is not None:
             parameters["density_fit_method"] = density_fit.fit
 
@@ -735,6 +741,7 @@ def ne_settings(
     shot: Optional[int],
     time: Optional[float],
     find_ne_method: Optional[str],
+    stacklevel: int = 3,
 ) -> DensityFitParameters:
     """A density fit saved in `DENSITY_FIT_PARAMETERS`, at the saved time
     nearest ``time``
@@ -749,6 +756,9 @@ def ne_settings(
         Time, in s
     find_ne_method : str or None
         Name of the fit, for example ``"tanh"``
+    stacklevel : int
+        Passed to `warnings.warn` for the warning that ``time`` is far from
+        the saved times: 3 points at the caller of this function
 
     Returns
     -------
@@ -789,7 +799,12 @@ def ne_settings(
     ne_fits = method_parameters["fit"]
     ne_fit_times = method_parameters["time_ms"]
 
-    nearest_time_idx = find_nearest(ne_fit_times, time)
+    nearest_time_idx = _nearest_time_index(
+        ne_fit_times,
+        time,
+        f"the saved density fits ({diagnostic}, shot {shot}, '{find_ne_method}')",
+        stacklevel=stacklevel,
+    )
 
     ne_fit = ne_fits[nearest_time_idx]
     ne_fit_time = ne_fit_times[nearest_time_idx]

@@ -131,25 +131,25 @@ def find_plasma_entry_position(
     max_dist = max_search_distance(field, np.asarray(q_launch_cartesian, dtype=float))
 
     # Defining some wrapper functions for ease
-    def _ray_line_wrapper(tau):
-        return ray_line(*q_launch_cartesian, tau, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam)  # type: ignore
+    def _ray_line_wrapper(distance):
+        return ray_line(*q_launch_cartesian, distance, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam)  # type: ignore
 
-    def _poloidal_flux_difference_along_ray_line_wrapper(tau):
-        return poloidal_flux_difference_along_ray_line(*q_launch_cartesian, tau, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam, field.polflux_cartesian, poloidal_flux_enter)  # type: ignore
+    def _poloidal_flux_difference_along_ray_line_wrapper(distance):
+        return poloidal_flux_difference_along_ray_line(*q_launch_cartesian, distance, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam, field.polflux_cartesian, poloidal_flux_enter)  # type: ignore
 
     # Search the launch line up to the far side of the field's domain
     # (max_search_distance), in sections of 0.01 m, with at least 100 steps
 
-    num_tau = int(max(max_dist / 0.01, 100))
-    tau_arr = np.linspace(0, max_dist, num_tau)
+    num_points = int(max(max_dist / 0.01, 100))
+    distance_arr = np.linspace(0, max_dist, num_points)
 
-    # We then launch a ray along this line, which is parametrised by tau,
+    # We then launch a ray along this line, which is parametrised by the distance along it,
     # calculate the poloidal flux coordinates along this line, filter out
     # the `NaN`s, find the index of the minimum poloidal flux value, and
-    # then create a refined array by re-selecting the start and end taus.
+    # then create a refined array by re-selecting the start and end distances.
     # If the entire array is `NaN`s, then raise error
 
-    X_arr, Y_arr, Z_arr = ray_line(*q_launch_cartesian, tau_arr, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam)  # type: ignore
+    X_arr, Y_arr, Z_arr = ray_line(*q_launch_cartesian, distance_arr, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam)  # type: ignore
     poloidal_flux_arr = field.polflux_cartesian(X_arr, Y_arr, Z_arr)
 
     if np.isnan(poloidal_flux_arr).all():
@@ -162,22 +162,24 @@ def find_plasma_entry_position(
     start_idx = np.where(~np.isnan(poloidal_flux_arr))[0][0]
     stop_idx = np.nanargmin(poloidal_flux_arr)
 
-    start_tau = tau_arr[start_idx]
-    stop_tau = tau_arr[stop_idx]
+    start_distance = distance_arr[start_idx]
+    stop_distance = distance_arr[stop_idx]
 
-    # With the `tau`s of the start and endpoints, we now create a
+    # With the distances of the start and end points, we now create a
     # refined array, get the corresponding poloidal flux values, and
-    # feed it into a cubic spline to find the roots (the `tau` values
+    # feed it into a cubic spline to find the roots (the distances
     # where the poloidal flux is `poloidal_flux_enter`)
 
-    tau_arr_refined = np.linspace(start_tau, stop_tau, num_tau)
-    poloidal_flux_arr_refined = field.polflux_cartesian(*ray_line(*q_launch_cartesian, tau_arr_refined, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam))  # type: ignore
+    distance_arr_refined = np.linspace(start_distance, stop_distance, num_points)
+    poloidal_flux_arr_refined = field.polflux_cartesian(*ray_line(*q_launch_cartesian, distance_arr_refined, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam))  # type: ignore
 
     if np.isnan(poloidal_flux_arr_refined).all():
-        log.warning(f"NaNs should not occur in the refined `tau` array search")
+        log.warning(
+            f"NaNs should not occur in the refined search along the launch line"
+        )
 
     spline = CubicSpline(
-        tau_arr_refined,
+        distance_arr_refined,
         poloidal_flux_arr_refined - poloidal_flux_enter,
         extrapolate=False,
     )
@@ -208,8 +210,8 @@ def find_plasma_entry_position(
     # samples, so that the result does not depend on the sampling grid
 
     root = np.min(spline_roots)
-    i = int(np.clip(np.searchsorted(tau_arr_refined, root), 1, num_tau - 1))
-    bracket = (tau_arr_refined[i - 1], tau_arr_refined[i])
+    i = int(np.clip(np.searchsorted(distance_arr_refined, root), 1, num_points - 1))
+    bracket = (distance_arr_refined[i - 1], distance_arr_refined[i])
     f_bracket = [_poloidal_flux_difference_along_ray_line_wrapper(t) for t in bracket]
     if np.all(np.isfinite(f_bracket)) and f_bracket[0] * f_bracket[1] < 0:
         boundary = root_scalar(

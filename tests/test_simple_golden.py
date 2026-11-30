@@ -1087,8 +1087,6 @@ def UDA_saved(path: pathlib.Path):
     )
     kwargs_dict["find_B_method"] = EFITField.from_MAST_U_saved(
         path / "12345_equilibrium_data.npz",
-        delta_R=kwargs_dict["delta_R"],
-        delta_Z=kwargs_dict["delta_Z"],
     )
     return kwargs_dict
 
@@ -1117,8 +1115,6 @@ def UDA_saved_MAST_U(path: pathlib.Path):
     kwargs_dict["find_B_method"] = EFITField.from_MAST_U_saved(
         path / "55555_equilibrium_data.npz",
         time[1],
-        delta_R=kwargs_dict["delta_R"],
-        delta_Z=kwargs_dict["delta_Z"],
     )
     return kwargs_dict
 
@@ -1152,8 +1148,6 @@ def UDA_saved_MAST(path: pathlib.Path):
     kwargs_dict["find_B_method"] = EFITField.from_MAST_saved(
         path / "29999_equilibrium_data.npz",
         210.0,
-        delta_R=kwargs_dict["delta_R"],
-        delta_Z=kwargs_dict["delta_Z"],
     )
     return kwargs_dict
 
@@ -1194,8 +1188,6 @@ def EFITpp_file(path: pathlib.Path):
     kwargs_dict["find_B_method"] = EFITField.from_EFITpp(
         path / "efitOut.nc",
         time[1],
-        delta_R=kwargs_dict["delta_R"],
-        delta_Z=kwargs_dict["delta_Z"],
     )
     return kwargs_dict
 

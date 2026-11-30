@@ -7,6 +7,7 @@ import json
 from multiprocessing.managers import ValueProxy
 import numpy as np
 import pathlib
+import warnings
 import h5py
 from scipy.interpolate import (
     RectBivariateSpline,
@@ -403,10 +404,57 @@ def _time_index(
         raise ValueError(
             f"'{filename}' has several times ('{time_key}'): give `equil_time`"
         )
-    times = loadfile[time_key]
+    return _nearest_time_index(
+        loadfile[time_key], equil_time, f"'{filename}'", stacklevel=4
+    )
+
+
+def _nearest_time_index(
+    times: ArrayLike, equil_time: float, source: str, stacklevel: int = 3
+) -> int:
+    """Index of the time in ``times`` nearest ``equil_time``. Warns if that
+    time is further from ``equil_time`` than the median spacing of
+    ``times``. That catches ms given for times in s (the nearest time is then
+    the last), but not always s given for times in ms: it passes silently
+    when the file has a time within one spacing of 0. A single time is not
+    checked. ``source`` names the times in the warning (a file name, in
+    quotes); ``stacklevel`` makes the warning point at the user's call"""
+    times = np.asarray(times).ravel()
     index = find_nearest(times, equil_time)
     log.info(f"Field at time {times[index]} (nearest to {equil_time})")
+    spacings = np.diff(np.unique(times))
+    if spacings.size > 0:
+        spacing = float(np.median(spacings))
+        distance = float(abs(times[index] - equil_time))
+        if distance > spacing:
+            warnings.warn(
+                f"`equil_time` = {equil_time} is {distance:g} from the nearest "
+                f"time in {source}, {times[index]}, which is taken. The times "
+                f"run from {times.min()} to {times.max()}, with a median "
+                f"spacing of {spacing:g}. If `equil_time` is in the same units "
+                f"as these times, there is no time near it.",
+                UserWarning,
+                stacklevel=stacklevel,
+            )
     return index
+
+
+def _warn_unused_deltas(delta_R: Optional[float], delta_Z: Optional[float]) -> None:
+    """`EFITField`'s ``delta_R`` and ``delta_Z`` do nothing: warn if they
+    are given"""
+    given = [
+        name
+        for name, value in (("delta_R", delta_R), ("delta_Z", delta_Z))
+        if value is not None
+    ]
+    if given:
+        warnings.warn(
+            "`delta_R` and `delta_Z` of `EFITField` do nothing (the flux "
+            "derivatives come from the spline), and will be removed after "
+            f"Scotty 4.x: leave them out (given: {', '.join(given)})",
+            FutureWarning,
+            stacklevel=3,
+        )
 
 
 class InterpolatedField_Cylindrical(MagneticField_Cylindrical):
@@ -615,8 +663,9 @@ class EFITField(InterpolatedField_Cylindrical):
     psi_norm_1D : (M,) FloatArray, optional
         The normalised flux of ``rBphi``; by default M points evenly spaced
         from 0 to 1
-    delta_R, delta_Z : float, default 1e-4
-        Not used: the flux derivatives come from the spline
+    delta_R, delta_Z : float, optional
+        Deprecated, and do nothing: the flux derivatives come from the
+        spline. Giving either warns; they will be removed after Scotty 4.x
     interp_order : int, default 5
         Order of the splines
     interp_smoothing : float, default 0
@@ -632,8 +681,8 @@ class EFITField(InterpolatedField_Cylindrical):
         psi_unnorm_axis: float,
         psi_unnorm_boundary: float,
         psi_norm_1D: Optional[FloatArray] = None,
-        delta_R: Optional[float] = 0.0001,
-        delta_Z: Optional[float] = 0.0001,
+        delta_R: Optional[float] = None,
+        delta_Z: Optional[float] = None,
         interp_order: int = 5,
         interp_smoothing: int = 0,
     ):
@@ -642,8 +691,11 @@ class EFITField(InterpolatedField_Cylindrical):
         self.poloidalFlux_grid = psi_norm_2D
         self.interp_order = interp_order
 
-        self.delta_R = delta_R or 1e-8
-        self.delta_Z = delta_Z or 1e-8
+        _warn_unused_deltas(delta_R, delta_Z)
+        # Kept as attributes for old code that reads them; the spline
+        # derivatives ignore them
+        self.delta_R = delta_R or 1e-4
+        self.delta_Z = delta_Z or 1e-4
 
         (self._interp_polflux, self._spline_polflux), _ = _make_rect_spline(
             R_grid, Z_grid, psi_norm_2D, interp_order, interp_smoothing
@@ -682,8 +734,8 @@ class EFITField(InterpolatedField_Cylindrical):
         cls,
         filename: PathLike,
         equil_time: float,
-        delta_R: Optional[float] = 0.0001,
-        delta_Z: Optional[float] = 0.0001,
+        delta_R: Optional[float] = None,
+        delta_Z: Optional[float] = None,
         interp_order: int = 5,
         interp_smoothing: int = 0,
     ) -> "EFITField":
@@ -697,19 +749,21 @@ class EFITField(InterpolatedField_Cylindrical):
             The file
         equil_time : float
             The time to take, in the file's units
-        delta_R, delta_Z : float, default 1e-4
-            Not used: the flux derivatives come from the spline
+        delta_R, delta_Z : float, optional
+            Deprecated, and do nothing: the flux derivatives come from the
+            spline. Giving either warns; they will be removed after Scotty 4.x
         interp_order : int, default 5
             Order of the splines
         interp_smoothing : float, default 0
             Smoothing factor of the splines; 0 for none
         """
+        _warn_unused_deltas(delta_R, delta_Z)
         # Read with h5py: h5netcdf's legacy API (1.8.x) builds variable paths
         # from the group's short name, so it cannot open variables two groups
         # deep, such as output/profiles2D/poloidalFlux
         with h5py.File(filename, "r") as efitpp:
             efitpp_times = efitpp["time"][:]
-            time_idx = find_nearest(efitpp_times, equil_time)
+            time_idx = _nearest_time_index(efitpp_times, equil_time, f"'{filename}'")
             log.info(f"EFIT++ time {efitpp_times[time_idx]}")
 
             profiles2D = efitpp["output/profiles2D"]
@@ -742,8 +796,6 @@ class EFITField(InterpolatedField_Cylindrical):
                 psi_norm_1D=norm_psi_1D,
                 psi_unnorm_axis=-poloidal_flux_const_c / poloidal_flux_const_m,
                 psi_unnorm_boundary=(1 - poloidal_flux_const_c) / poloidal_flux_const_m,
-                delta_R=delta_R,
-                delta_Z=delta_Z,
                 interp_order=interp_order,
                 interp_smoothing=interp_smoothing,
             ),
@@ -756,8 +808,8 @@ class EFITField(InterpolatedField_Cylindrical):
         cls,
         filename: PathLike,
         equil_time: float,
-        delta_R: Optional[float] = 0.0001,
-        delta_Z: Optional[float] = 0.0001,
+        delta_R: Optional[float] = None,
+        delta_Z: Optional[float] = None,
         interp_order: int = 5,
         interp_smoothing: int = 0,
     ) -> "EFITField":
@@ -773,13 +825,15 @@ class EFITField(InterpolatedField_Cylindrical):
             The file
         equil_time : float
             The time to take, in the file's units
-        delta_R, delta_Z : float, default 1e-4
-            Not used: the flux derivatives come from the spline
+        delta_R, delta_Z : float, optional
+            Deprecated, and do nothing: the flux derivatives come from the
+            spline. Giving either warns; they will be removed after Scotty 4.x
         interp_order : int, default 5
             Order of the splines
         interp_smoothing : float, default 0
             Smoothing factor of the splines; 0 for none
         """
+        _warn_unused_deltas(delta_R, delta_Z)
         with np.load(filename) as loadfile:
             # On time base C
             rBphi_all_times = loadfile["rBphi"]
@@ -794,7 +848,7 @@ class EFITField(InterpolatedField_Cylindrical):
             # On time base B
             unnorm_psi_all_times = loadfile["poloidal_flux_unnormalised"]
 
-        t_base_B_idx = find_nearest(t_base_B, equil_time)
+        t_base_B_idx = _nearest_time_index(t_base_B, equil_time, f"'{filename}'")
         # Get the same time slice
         t_base_C_idx = find_nearest(t_base_C, t_base_B[t_base_B_idx])
         log.info(f"EFIT time {t_base_B[t_base_B_idx]}")
@@ -817,8 +871,6 @@ class EFITField(InterpolatedField_Cylindrical):
                 psi_norm_1D=poloidalFlux,
                 psi_unnorm_axis=psi_axis,
                 psi_unnorm_boundary=psi_boundary,
-                delta_R=delta_R,
-                delta_Z=delta_Z,
                 interp_order=interp_order,
                 interp_smoothing=interp_smoothing,
             ),
@@ -831,8 +883,8 @@ class EFITField(InterpolatedField_Cylindrical):
         cls,
         filename: PathLike,
         equil_time: Optional[float] = None,
-        delta_R: Optional[float] = 0.0001,
-        delta_Z: Optional[float] = 0.0001,
+        delta_R: Optional[float] = None,
+        delta_Z: Optional[float] = None,
         interp_order: int = 5,
         interp_smoothing: int = 0,
     ) -> "EFITField":
@@ -861,13 +913,15 @@ class EFITField(InterpolatedField_Cylindrical):
             The time to take, in the file's units. It must be given for a file with several times
             (``time_EFIT``), and left out for a file with one; else it
             raises a `ValueError`
-        delta_R, delta_Z : float, default 1e-4
-            Not used: the flux derivatives come from the spline
+        delta_R, delta_Z : float, optional
+            Deprecated, and do nothing: the flux derivatives come from the
+            spline. Giving either warns; they will be removed after Scotty 4.x
         interp_order : int, default 5
             Order of the splines
         interp_smoothing : float, default 0
             Smoothing factor of the splines; 0 for none
         """
+        _warn_unused_deltas(delta_R, delta_Z)
         with np.load(filename) as loadfile:
             index = _time_index(loadfile, "time_EFIT", equil_time, filename)
 
@@ -881,8 +935,6 @@ class EFITField(InterpolatedField_Cylindrical):
                     psi_unnorm_boundary=loadfile["poloidalFlux_unnormalised_boundary"][
                         index
                     ],
-                    delta_R=delta_R,
-                    delta_Z=delta_Z,
                     interp_order=interp_order,
                     interp_smoothing=interp_smoothing,
                 ),
