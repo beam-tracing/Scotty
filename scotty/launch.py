@@ -186,9 +186,10 @@ def find_plasma_entry_position(
 
     # A line that starts inside the plasma, or enters the field's domain
     # there, has no vacuum part to search: say so (the refined search below
-    # would find no crossing, or a crossing on the way out)
+    # would find no crossing, or a crossing on the way out). A line that
+    # starts exactly on `poloidal_flux_enter` enters there (below)
 
-    if poloidal_flux_arr[start_idx] <= poloidal_flux_enter:
+    if poloidal_flux_arr[start_idx] < poloidal_flux_enter:
         _q = _ray_line_wrapper(distance_arr[start_idx])
         _str = (
             f"[X,Y,Z] = {arr2str(_q)}"
@@ -198,7 +199,7 @@ def find_plasma_entry_position(
         raise RuntimeError(
             f"The launch line starts inside the plasma: at {_str}, where it starts "
             f"or enters the field's domain, the poloidal flux is "
-            f"{poloidal_flux_arr[start_idx]:.6g} <= `poloidal_flux_enter` = "
+            f"{poloidal_flux_arr[start_idx]:.6g} < `poloidal_flux_enter` = "
             f"{poloidal_flux_enter}. Move the antenna out of the plasma, or use "
             "`launch_flag` = 'plasma' to launch from inside it"
         )
@@ -210,7 +211,9 @@ def find_plasma_entry_position(
     # example from an antenna inside the field's domain, running away from the
     # plasma), for which the refined distances below would all be equal, which
     # `CubicSpline` rejects. If the refined flux does reach it, the line just
-    # grazes the plasma, and the search goes on up to that point
+    # grazes the plasma, and the search goes on up to that point. (A crossing
+    # between two samples elsewhere on the line, away from the smallest
+    # sample, would still be missed.)
     if poloidal_flux_arr[stop_idx] > poloidal_flux_enter:
         lower = distance_arr[max(stop_idx - 1, start_idx)]
         upper = distance_arr[min(stop_idx + 1, num_points - 1)]
@@ -232,67 +235,71 @@ def find_plasma_entry_position(
     else:
         stop_distance_grazing = None
 
-    start_distance = distance_arr[start_idx]
-    stop_distance = (
-        distance_arr[stop_idx]
-        if stop_distance_grazing is None
-        else stop_distance_grazing
-    )
-
-    # With the distances of the start and end points, we now create a
-    # refined array, get the corresponding poloidal flux values, and
-    # feed it into a cubic spline to find the roots (the distances
-    # where the poloidal flux is `poloidal_flux_enter`)
-
-    distance_arr_refined = np.linspace(start_distance, stop_distance, num_points)
-    poloidal_flux_arr_refined = field.polflux_cartesian(*ray_line(*q_launch_cartesian, distance_arr_refined, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam))  # type: ignore
-
-    if np.isnan(poloidal_flux_arr_refined).all():
-        log.warning(
-            f"NaNs should not occur in the refined search along the launch line"
+    if poloidal_flux_arr[start_idx] == poloidal_flux_enter:
+        # The line starts on the boundary: the entry is its first point
+        boundary_tau = distance_arr[start_idx]
+    else:
+        start_distance = distance_arr[start_idx]
+        stop_distance = (
+            distance_arr[stop_idx]
+            if stop_distance_grazing is None
+            else stop_distance_grazing
         )
 
-    spline = CubicSpline(
-        distance_arr_refined,
-        poloidal_flux_arr_refined - poloidal_flux_enter,
-        extrapolate=False,
-    )
-    spline_roots = np.array(spline.roots())
+        # With the distances of the start and end points, we now create a
+        # refined array, get the corresponding poloidal flux values, and
+        # feed it into a cubic spline to find the roots (the distances
+        # where the poloidal flux is `poloidal_flux_enter`)
 
-    # If there are no roots, then the ray never actually enters the
-    # plasma, and we should abort. We also get an idea of where the
-    # closest encounter the ray line makes with the plasma is
+        distance_arr_refined = np.linspace(start_distance, stop_distance, num_points)
+        poloidal_flux_arr_refined = field.polflux_cartesian(*ray_line(*q_launch_cartesian, distance_arr_refined, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam))  # type: ignore
 
-    if len(spline_roots) == 0:
-        minimum = minimize_scalar(_poloidal_flux_difference_along_ray_line_wrapper)
-        raise _does_not_intersect(minimum.x)
+        if np.isnan(poloidal_flux_arr_refined).all():
+            log.warning(
+                f"NaNs should not occur in the refined search along the launch line"
+            )
 
-    # The entry is the first crossing along the line, i.e. the smallest spline
-    # root. Refine it on the actual flux, bracketed by the neighbouring
-    # samples, so that the result does not depend on the sampling grid
-
-    root = np.min(spline_roots)
-    i = int(np.clip(np.searchsorted(distance_arr_refined, root), 1, num_points - 1))
-    bracket = (distance_arr_refined[i - 1], distance_arr_refined[i])
-    f_bracket = [_poloidal_flux_difference_along_ray_line_wrapper(t) for t in bracket]
-    if np.all(np.isfinite(f_bracket)) and f_bracket[0] * f_bracket[1] < 0:
-        boundary = root_scalar(
-            _poloidal_flux_difference_along_ray_line_wrapper,
-            bracket=bracket,
-            method="brentq",
-            xtol=1e-12,
+        spline = CubicSpline(
+            distance_arr_refined,
+            poloidal_flux_arr_refined - poloidal_flux_enter,
+            extrapolate=False,
         )
-    else:  # the spline's root lies between two samples on the same side
-        boundary = root_scalar(
-            _poloidal_flux_difference_along_ray_line_wrapper,
-            x0=root,
-            x1=root + 1e-3,
-        )
-    if not boundary.converged:
-        raise RuntimeError(
-            f"Unable to find plasma boundary. Root finding failed with `{boundary.flag}`"
-        )
-    boundary_tau = boundary.root
+        spline_roots = np.array(spline.roots())
+
+        # If there are no roots, then the ray never actually enters the
+        # plasma, and we should abort. We also get an idea of where the
+        # closest encounter the ray line makes with the plasma is
+
+        if len(spline_roots) == 0:
+            minimum = minimize_scalar(_poloidal_flux_difference_along_ray_line_wrapper)
+            raise _does_not_intersect(minimum.x)
+
+        # The entry is the first crossing along the line, i.e. the smallest spline
+        # root. Refine it on the actual flux, bracketed by the neighbouring
+        # samples, so that the result does not depend on the sampling grid
+
+        root = np.min(spline_roots)
+        i = int(np.clip(np.searchsorted(distance_arr_refined, root), 1, num_points - 1))
+        bracket = (distance_arr_refined[i - 1], distance_arr_refined[i])
+        f_bracket = [_poloidal_flux_difference_along_ray_line_wrapper(t) for t in bracket]
+        if np.all(np.isfinite(f_bracket)) and f_bracket[0] * f_bracket[1] < 0:
+            boundary = root_scalar(
+                _poloidal_flux_difference_along_ray_line_wrapper,
+                bracket=bracket,
+                method="brentq",
+                xtol=1e-12,
+            )
+        else:  # the spline's root lies between two samples on the same side
+            boundary = root_scalar(
+                _poloidal_flux_difference_along_ray_line_wrapper,
+                x0=root,
+                x1=root + 1e-3,
+            )
+        if not boundary.converged:
+            raise RuntimeError(
+                f"Unable to find plasma boundary. Root finding failed with `{boundary.flag}`"
+            )
+        boundary_tau = boundary.root
 
     # Rounding can leave the root just outside the plasma. Step in by the
     # smallest amount that lands inside (doubling from 1e-12 m, at most

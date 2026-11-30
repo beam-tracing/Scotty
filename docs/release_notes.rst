@@ -43,11 +43,17 @@ Bug fixes
     closest point, when the line runs away from the plasma from an antenna
     inside the field's domain. It raised a `ValueError` from
     `scipy.interpolate.CubicSpline` ("`x` must be strictly increasing
-    sequence") (#205).
+    sequence") (#205). An antenna exactly on ``poloidal_flux_enter``,
+    pointing away from the plasma, raised the same `ValueError`; the entry
+    is now the antenna, as it already was when pointing into the plasma.
   - raises a `RuntimeError` saying that the line starts inside the plasma
-    when the antenna is inside it, or the line enters the field's domain
-    inside it, rather than the same `ValueError`, a "does not intersect"
-    error, or an error about ``boundary_adjust``.
+    when the poloidal flux where it starts, or where it enters the field's
+    domain, is below ``poloidal_flux_enter``, rather than the same
+    `ValueError`, a "does not intersect" error, or an error about
+    ``boundary_adjust``.
+  - enters a line that reaches ``poloidal_flux_enter`` only between two of
+    the search's 1 cm samples, a line just grazing the plasma. It could raise
+    "does not intersect the plasma".
   - finds the closest point of a line that misses the plasma between the
     samples next to the smallest sampled flux. It was searched for along the
     whole line, which could give NaN when the closest point is at the edge

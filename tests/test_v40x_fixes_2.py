@@ -205,8 +205,9 @@ def _numbers_in(message, after):
 
 def test_entry_search_on_a_line_passing_the_plasma(circular_field):
     """A line that passes over the plasma raises the same error, at its
-    closest approach to the axis: 0.45 m from the axis at R = 2.175 m, Z =
-    0.390 m, where the flux is (0.45 / 0.5)^2 = 2.43"""
+    closest approach to the axis: 0.9 cos 60 deg = 0.45 m from the antenna
+    along the line, at R = 2.175 m, Z = 0.390 m, which is 0.9 sin 60 deg =
+    0.779 m from the axis, where the flux is (0.779 / 0.5)^2 = 2.43"""
     with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
         find_plasma_entry_position(
             -60.0,
@@ -222,25 +223,46 @@ def test_entry_search_on_a_line_passing_the_plasma(circular_field):
     assert_allclose(distance, 1.43, rtol=1e-9)
 
 
-def test_entry_search_on_a_line_grazing_the_plasma(circular_field):
-    """A line that passes 0.49999 m from the axis enters the plasma, between
-    the 1 cm samples of the search, at the exact crossing"""
-    r_min = 0.49999
+@pytest.mark.parametrize(
+    "D, r_min", [(0.9, 0.49999), (1.0, 0.499999), (1.1, 0.4999), (0.8, 0.49999999)]
+)
+def test_entry_search_on_a_line_grazing_the_plasma(circular_field, D, r_min):
+    """A line from an antenna D from the axis that passes r_min from the axis,
+    just inside the boundary at 0.5 m, enters the plasma at the exact
+    crossing, which can lie between the 1 cm samples of the search (for
+    D = 1.0 m, r_min = 0.499999 m, the search said the line does not
+    intersect the plasma)"""
     entry = find_plasma_entry_position(
-        -np.degrees(np.arcsin(r_min / 0.9)),
+        -np.degrees(np.arcsin(r_min / D)),
         0.0,
-        np.array([2.4, 0.0, 0.0]),
+        np.array([1.5 + D, 0.0, 0.0]),
         "vacuum_analytic",
         circular_field,
         1.0,
     )
     # Along the line, the distance from the antenna to the closest approach
-    # is sqrt(0.9^2 - r_min^2), and the crossing is sqrt(0.5^2 - r_min^2)
+    # is sqrt(D^2 - r_min^2), and the crossing is sqrt(0.5^2 - r_min^2)
     # before it
-    distance = np.sqrt(0.9**2 - r_min**2) - np.sqrt(0.5**2 - r_min**2)
-    direction = np.array([-np.sqrt(0.9**2 - r_min**2), r_min]) / 0.9
-    R, Z = np.array([2.4, 0.0]) + distance * direction
+    distance = np.sqrt(D**2 - r_min**2) - np.sqrt(0.5**2 - r_min**2)
+    direction = np.array([-np.sqrt(D**2 - r_min**2), r_min]) / D
+    R, Z = np.array([1.5 + D, 0.0]) + distance * direction
     assert_allclose(entry, [R, 0.0, Z], atol=1e-6)
+
+
+@pytest.mark.parametrize("poloidal_deg", [0.0, -30.0])
+@pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])
+def test_entry_search_from_the_boundary(circular_field, poloidal_deg, toroidal_deg):
+    """An antenna exactly on `poloidal_flux_enter` (R = 2.0 m, flux 1) enters
+    the plasma where it is, whichever way it points"""
+    entry = find_plasma_entry_position(
+        poloidal_deg,
+        toroidal_deg,
+        np.array([2.0, 0.0, 0.0]),
+        "vacuum_analytic",
+        circular_field,
+        1.0,
+    )
+    assert_allclose(entry, [2.0, 0.0, 0.0], atol=1e-12)
 
 
 @pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])
