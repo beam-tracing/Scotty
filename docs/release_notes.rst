@@ -1,8 +1,15 @@
 Release notes
 =============
 
-Unreleased
-----------
+v4.0.0
+------
+
+The first stable release of Scotty 4, on 30 November 2026. Its interface is
+the one that 4.0.0rc1 froze, with one exception: three helper functions in
+`scotty.fun_general` rename their argument ``tau`` (see Changes below).
+`beam_me_up() <scotty.beam_me_up.beam_me_up>`, its arguments and its outputs
+are unchanged. The changes since 4.0.0rc1 follow; the rc's own notes, below
+them, list every change from v3.
 
 Bug fixes
 ~~~~~~~~~

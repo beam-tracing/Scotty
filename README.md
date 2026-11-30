@@ -10,21 +10,18 @@ strong it is: the filter functions of the beam model of DBS [[1]](#1).
 Status
 ------
 
-- **v3 is the stable version.** The latest release is 3.2.0. It works in
-  cylindrical coordinates (R, ζ, Z). Use v3 for published work, or for
-  anything that you must reproduce later.
-- **v4 is at its first release candidate, 4.0.0rc1**, on the `master` branch.
-  It has the same beam model, with cylindrical or Cartesian (X, Y, Z)
-  coordinates (`geometry="cylindrical"` or `"cartesian"`), and it gives its
-  outputs in both. The rc freezes the interface (the argument names and
-  defaults, what the inputs mean, and the output variables), so scripts
-  written for it keep working in 4.0.0. It has been checked against v3 on the
-  test suite and on DIII-D, MAST-U and MAST cases. Please try it, and report
-  problems on the [issue tracker](https://github.com/beam-tracing/Scotty/issues).
+- **v4 is the stable version.** The latest release is 4.0.0, on the `master`
+  branch. It has the beam model of v3, with cylindrical (R, ζ, Z) or Cartesian
+  (X, Y, Z) coordinates (`geometry="cylindrical"` or `"cartesian"`), and it
+  gives its outputs in both. It has been checked against v3 on the test suite
+  and on DIII-D, MAST-U and MAST cases. Please report problems on the
+  [issue tracker](https://github.com/beam-tracing/Scotty/issues).
+- **v3** (latest release 3.2.0) works in cylindrical coordinates only. Use it
+  to reproduce work done with v3; see "Moving from v3 to v4" below.
 
 Check which version you have with `scotty.__version__`. An install from
-`master` after the rc gives a development version such as
-`4.0.0rc2.dev5+g1234abc` (from `setuptools_scm`).
+`master` after a release gives a development version such as
+`4.0.1.dev5+g1234abc` (from `setuptools_scm`).
 
 
 Install
@@ -33,17 +30,16 @@ Install
 The package is called `scotty-beam-tracing`, and the Python module is called
 `scotty`. Scotty needs Python 3.10 or newer.
 
-- v3, from PyPI:
+- v4, from PyPI:
 
   ```
   pip install scotty-beam-tracing
   ```
 
-- v4, the release candidate, from PyPI (pip installs a release candidate
-  only when you ask for it):
+- v3, from PyPI:
 
   ```
-  pip install scotty-beam-tracing==4.0.0rc1
+  pip install "scotty-beam-tracing<4"
   ```
 
 - v4, the latest development version, from GitHub:
