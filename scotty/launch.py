@@ -187,7 +187,8 @@ def find_plasma_entry_position(
     # A line that starts inside the plasma, or enters the field's domain
     # there, has no vacuum part to search: say so (the refined search below
     # would find no crossing, or a crossing on the way out). A line that
-    # starts exactly on `poloidal_flux_enter` enters there (below)
+    # starts exactly on `poloidal_flux_enter` enters there if it goes on into
+    # the plasma, and otherwise misses it (below)
 
     if poloidal_flux_arr[start_idx] < poloidal_flux_enter:
         _q = _ray_line_wrapper(distance_arr[start_idx])
@@ -201,7 +202,10 @@ def find_plasma_entry_position(
             f"or enters the field's domain, the poloidal flux is "
             f"{poloidal_flux_arr[start_idx]:.6g} < `poloidal_flux_enter` = "
             f"{poloidal_flux_enter}. Move the antenna out of the plasma, or use "
-            "`launch_flag` = 'plasma' to launch from inside it"
+            "`launch_flag` = 'plasma' to launch from inside it. If the antenna is "
+            "outside the field's grid, the grid may not reach "
+            "`poloidal_flux_enter` along this line: use a larger grid or a smaller "
+            "`poloidal_flux_enter`"
         )
 
     # If no sample reaches `poloidal_flux_enter`, refine the smallest flux
@@ -236,7 +240,12 @@ def find_plasma_entry_position(
         stop_distance_grazing = None
 
     if poloidal_flux_arr[start_idx] == poloidal_flux_enter:
-        # The line starts on the boundary: the entry is its first point
+        # The line starts on the boundary. If no sample goes below
+        # `poloidal_flux_enter`, it only touches the plasma there (for example
+        # from an antenna on the boundary pointing away): it misses. Otherwise
+        # the entry is its first point
+        if poloidal_flux_arr[stop_idx] >= poloidal_flux_enter:
+            raise _does_not_intersect(distance_arr[start_idx])
         boundary_tau = distance_arr[start_idx]
     else:
         start_distance = distance_arr[start_idx]
@@ -281,7 +290,9 @@ def find_plasma_entry_position(
         root = np.min(spline_roots)
         i = int(np.clip(np.searchsorted(distance_arr_refined, root), 1, num_points - 1))
         bracket = (distance_arr_refined[i - 1], distance_arr_refined[i])
-        f_bracket = [_poloidal_flux_difference_along_ray_line_wrapper(t) for t in bracket]
+        f_bracket = [
+            _poloidal_flux_difference_along_ray_line_wrapper(t) for t in bracket
+        ]
         if np.all(np.isfinite(f_bracket)) and f_bracket[0] * f_bracket[1] < 0:
             boundary = root_scalar(
                 _poloidal_flux_difference_along_ray_line_wrapper,

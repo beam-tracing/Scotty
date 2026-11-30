@@ -253,8 +253,9 @@ def test_entry_search_on_a_line_grazing_the_plasma(circular_field, D, r_min):
 @pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])
 def test_entry_search_from_the_boundary(circular_field, poloidal_deg, toroidal_deg):
     """An antenna exactly on `poloidal_flux_enter` (R = 2.0 m, flux 1) enters
-    the plasma where it is, whichever way it points"""
-    entry = find_plasma_entry_position(
+    the plasma where it is when it points into it (toroidal 0), and misses it
+    when it points away (toroidal 180)"""
+    args = (
         poloidal_deg,
         toroidal_deg,
         np.array([2.0, 0.0, 0.0]),
@@ -262,7 +263,11 @@ def test_entry_search_from_the_boundary(circular_field, poloidal_deg, toroidal_d
         circular_field,
         1.0,
     )
-    assert_allclose(entry, [2.0, 0.0, 0.0], atol=1e-12)
+    if toroidal_deg == 0.0:
+        assert_allclose(find_plasma_entry_position(*args), [2.0, 0.0, 0.0], atol=1e-12)
+    else:
+        with pytest.raises(RuntimeError, match="does not intersect the plasma"):
+            find_plasma_entry_position(*args)
 
 
 @pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])

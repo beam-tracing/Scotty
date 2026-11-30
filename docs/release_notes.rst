@@ -40,17 +40,18 @@ Bug fixes
   the plasma entry along the launch line):
 
   - raises its "does not intersect the plasma" `RuntimeError`, naming the
-    closest point, when the line runs away from the plasma from an antenna
-    inside the field's domain. It raised a `ValueError` from
-    `scipy.interpolate.CubicSpline` ("`x` must be strictly increasing
-    sequence") (#205). An antenna exactly on ``poloidal_flux_enter``,
-    pointing away from the plasma, raised the same `ValueError`; the entry
-    is now the antenna, as it already was when pointing into the plasma.
+    closest point, when the poloidal flux along the line is smallest where
+    it starts, for example a line running away from the plasma. It raised a
+    `ValueError` from `scipy.interpolate.CubicSpline` ("``x`` must be
+    strictly increasing sequence") (#205). This includes an antenna exactly
+    on ``poloidal_flux_enter`` pointing away from the plasma; pointing into
+    it, the entry is still the antenna.
   - raises a `RuntimeError` saying that the line starts inside the plasma
     when the poloidal flux where it starts, or where it enters the field's
     domain, is below ``poloidal_flux_enter``, rather than the same
-    `ValueError`, a "does not intersect" error, or an error about
-    ``boundary_adjust``.
+    `ValueError`, a "does not intersect" error, an error about
+    ``boundary_adjust``, or the point where the line leaves the plasma
+    returned as the entry.
   - enters a line that reaches ``poloidal_flux_enter`` only between two of
     the search's 1 cm samples, a line just grazing the plasma. It could raise
     "does not intersect the plasma".
@@ -63,8 +64,8 @@ Removed
 ~~~~~~~
 
 - The ``Preprocessing`` folder: six scripts, started in 2019, for fitting and
-  writing density profiles and plotting topfiles, with hard-coded paths to
-  the author's own files. Scotty does not import them. The ``v3`` branch
+  writing density profiles and plotting topfiles, most with hard-coded paths
+  to the author's own files. Scotty does not import them. The ``v3`` branch
   keeps them.
 
 Documentation
