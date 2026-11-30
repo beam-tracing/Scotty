@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
+import scotty.geometry
+import scotty.init_bruv
 from scotty.antenna.lenses import make_my_lens
 from scotty.beam_me_up import beam_me_up
 from scotty.init_bruv import get_parameters_for_Scotty
@@ -88,14 +90,19 @@ def test_config_logger_leaves_the_root_logger_alone(loggers, tmp_path):
     # and the first run's log file was closed
     (first_file,) = [h for h in added[0] if isinstance(h, logging.FileHandler)]
     assert first_file.stream is None
-    # a module's message reaches Scotty's log file and, by propagation, the
-    # user's root handler
+    # the messages of `geometry` and `init_bruv`, which logged to the root
+    # logger, reach Scotty's log file and, by propagation, the user's handler
     mine.records.clear()
-    logging.getLogger("scotty.geometry").debug("seen by both")
+    scotty.geometry.log.debug("from geometry")
+    scotty.init_bruv.log.debug("from init_bruv")
     (second_file,) = [h for h in added[1] if isinstance(h, logging.FileHandler)]
     second_file.flush()
-    assert "seen by both" in pathlib.Path(second_file.baseFilename).read_text()
-    assert [r.getMessage() for r in mine.records] == ["seen by both"]
+    text = pathlib.Path(second_file.baseFilename).read_text()
+    assert "from geometry" in text and "from init_bruv" in text
+    assert [r.getMessage() for r in mine.records] == [
+        "from geometry",
+        "from init_bruv",
+    ]
 
 
 # --------------------------------------------- the thick lens is quiet

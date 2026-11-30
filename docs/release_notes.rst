@@ -17,8 +17,11 @@ Bug fixes
   run attaches its console and file handlers, and sets its level, there, and
   leaves the root logger's handlers and level alone. ``geometry`` and
   ``init_bruv``, which logged to the root logger, now log as
-  ``scotty.geometry`` and ``scotty.init_bruv``. Messages still propagate to
-  the root logger, so a handler the user put there receives them too; set
+  ``scotty.geometry`` and ``scotty.init_bruv``. Messages from other
+  libraries, or logged by a user's script to the root logger, no longer go
+  to Scotty's console output or log file. Scotty's messages still propagate
+  to the root logger, so a handler the user put there receives them too,
+  whatever the root logger's level; set
   ``logging.getLogger("scotty").propagate = False`` to stop that (#205).
 - `scotty.antenna.lenses.Thick_Lens` no longer prints three debugging lines
   on every call (#205).

@@ -137,7 +137,7 @@ def config_logger(
         log.addHandler(file_handler)
 
     # Setting the log level
-    if file_log_level is None:
+    if not file_log_level:
         log.setLevel(console_log_level)
     else:
         log.setLevel(min(console_log_level, file_log_level))
