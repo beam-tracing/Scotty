@@ -193,12 +193,13 @@ def launch_beam_DBS_NSTX_MAST_horn_and_lens(launch_freq_GHz):
         # each of the E and H planes, which the circular Psi below can't take
         raise NotImplementedError(
             f"The launch beam of 'DBS_NSTX_MAST' at {launch_freq_GHz} GHz comes "
-            f"from the {name} horn, which is asymmetric (a width and a curvature "
-            "for each of the E and H planes), but Scotty's launch beam has one "
-            "width and one curvature; elliptical and astigmatic launch beams are "
-            "#192. Use "
-            "`method=\"data\"` (the default of `beam_settings`), or a frequency "
-            "above 52.5 GHz (the V band horn)"
+            f"from the {name} horn, which is asymmetric: it has a width and a "
+            "curvature for each of the E and H planes. Scotty's launch beam has "
+            "one width and one curvature, so this horn is not supported yet "
+            "(elliptical and astigmatic launch beams: beam-tracing/Scotty#192). "
+            'Use `method="data"` (the default of `beam_settings`) at this '
+            'frequency; `method="horn_and_lens"` works above 52.5 GHz (the V band '
+            "horn)"
         )
 
     Psi_w_horn_cartersian = np.array(
