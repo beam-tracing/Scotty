@@ -659,8 +659,7 @@ class EFITField(InterpolatedField_Cylindrical):
     :math:`2\pi` first). So :math:`\psi` must fall outward
     (``psi_unnorm_boundary < psi_unnorm_axis``) when the plasma current is
     along :math:`+\zeta`, and rise outward when it is along :math:`-\zeta`.
-    A G-EQDSK file
-    in COCOS 1 has :math:`\psi` rising outward for a current along
+    A G-EQDSK file in COCOS 1 has :math:`\psi` rising outward for a current along
     :math:`+\zeta`; with such a file, :math:`B_R` and :math:`B_Z` come out
     reversed unless ``psi_unnorm_axis`` and ``psi_unnorm_boundary`` are given
     swapped, with ``psi_norm_2D`` left as it is (0 on the axis, 1 on the
