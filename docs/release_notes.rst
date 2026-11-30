@@ -15,8 +15,9 @@ Bug fixes
   H. It compared signed values, so a large negative H gave no warning, and a
   large positive H warned even when the other mode's was larger (#204).
 - `scotty.plotting.plot_3d_flux_surfaces`, and so
-  `scotty.plotting.plot_3d_beam_in_plasma`, work for a cylindrical field:
-  they called ``field.poloidal_flux``, which no field has (#204).
+  `scotty.plotting.plot_3d_beam_in_plasma`, no longer fail on
+  ``field.poloidal_flux``, which no field has: they use ``field.polflux``
+  (#204).
 
 Changes
 ~~~~~~~
@@ -26,7 +27,9 @@ Changes
   when ``equil_time`` is further from the nearest time, which they take, than
   the median time spacing. This catches ``equil_time`` in ms for times in s.
   The reverse, s for times in ms, passes silently when there is a time within
-  one spacing of 0.
+  one spacing of 0. Times that are not evenly spaced can warn for an
+  ``equil_time`` in the right units that is far from every time. A file or
+  fit with one time is not checked.
 
 Deprecations
 ~~~~~~~~~~~~

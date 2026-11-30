@@ -799,7 +799,6 @@ def ne_settings(
     ne_fits = method_parameters["fit"]
     ne_fit_times = method_parameters["time_ms"]
 
-    # stacklevel 4: the warning points at the call of `get_parameters_for_Scotty`
     nearest_time_idx = _nearest_time_index(
         ne_fit_times,
         time,

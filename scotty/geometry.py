@@ -419,7 +419,7 @@ def _nearest_time_index(
     when the file has a time within one spacing of 0. A single time is not
     checked. ``source`` names the times in the warning (a file name, in
     quotes); ``stacklevel`` makes the warning point at the user's call"""
-    times = np.asarray(times)
+    times = np.asarray(times).ravel()
     index = find_nearest(times, equil_time)
     log.info(f"Field at time {times[index]} (nearest to {equil_time})")
     spacings = np.diff(np.unique(times))
@@ -429,9 +429,10 @@ def _nearest_time_index(
         if distance > spacing:
             warnings.warn(
                 f"`equil_time` = {equil_time} is {distance:g} from the nearest "
-                f"time in {source}, {times[index]}, which is taken; the "
-                f"times run from {times.min()} to {times.max()}, "
-                f"{spacing:g} apart. Is `equil_time` in the same units as these times?",
+                f"time in {source}, {times[index]}, which is taken. The times "
+                f"run from {times.min()} to {times.max()}, with a median "
+                f"spacing of {spacing:g}. If `equil_time` is in the same units "
+                f"as these times, there is no time near it.",
                 UserWarning,
                 stacklevel=stacklevel,
             )

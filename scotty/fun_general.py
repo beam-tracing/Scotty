@@ -1646,9 +1646,9 @@ def poloidal_flux_difference_along_ray_line(
 
     Returns
     -------
-    float
-        The poloidal flux at `tau` minus `poloidal_flux_enter`, or NaN
-        outside the field
+    float or (N,) array
+        The poloidal flux at `tau` minus `poloidal_flux_enter`; outside the
+        field, as `poloidal_flux_along_ray_line`
     """
 
     poloidal_flux = poloidal_flux_along_ray_line(

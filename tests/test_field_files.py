@@ -186,7 +186,7 @@ def test_a_time_far_from_the_file_warns(tmp_path, constructor, make_file):
 def test_a_time_near_the_file_does_not_warn(tmp_path, recwarn, time):
     """Within one spacing (0.1) of a time in the file"""
     InterpolatedField_Cylindrical.from_npz(B_grids_file(tmp_path, True), time)
-    assert not [w for w in recwarn if issubclass(w.category, UserWarning)]
+    assert not time_warnings(recwarn)
 
 
 def test_from_MAST_saved_warns_for_a_time_far_from_the_file(tmp_path):
@@ -226,4 +226,12 @@ def test_delta_R_and_delta_Z_are_deprecated(tmp_path):
 
 def test_leaving_delta_R_and_delta_Z_out_does_not_warn(tmp_path, recwarn):
     EFITField.from_MAST_U_saved(MAST_U_file(tmp_path, False))
-    assert not [w for w in recwarn if issubclass(w.category, FutureWarning)]
+    assert not [w for w in recwarn if "delta_R" in str(w.message)]
+
+
+def test_times_given_as_a_column_are_taken_as_a_list():
+    """rc1 took the nearest of times in any shape: (N, 1) still works"""
+    from scotty.geometry import _nearest_time_index
+
+    assert _nearest_time_index(TIMES[:, None], 0.21, "a column") == 1
+    assert _nearest_time_index(TIMES[None, :], 0.21, "a row") == 1

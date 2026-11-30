@@ -1,5 +1,5 @@
 """Tests for the fixes made between 4.0.0rc1 and 4.0.0: the four points of
-issue #204. Each test fails on master a227f45 (4.0.0rc1) before the fix,
+issue #204. Each test fails on master a227f45 (12 commits after 4.0.0rc1),
 except the H = +0.5 case, which checks that the old warning still comes.
 The field-file warnings (time slice far from `equil_time`, deprecated
 `delta_R`/`delta_Z`) are tested in tests/test_field_files.py"""
@@ -16,7 +16,9 @@ from scotty.fun_general import poloidal_flux_along_ray_line, ray_line
 from scotty.geometry import CircularFluxSurfaceField
 from scotty.hamiltonian import assign_hamiltonians
 
-FIELD = CircularFluxSurfaceField(B_T_axis=1.0, R_axis=1.5, minor_radius_a=0.5, B_p_a=0.1)
+FIELD = CircularFluxSurfaceField(
+    B_T_axis=1.0, R_axis=1.5, minor_radius_a=0.5, B_p_a=0.1
+)
 
 
 # ------------------------------------------- #204: flux along the ray line
