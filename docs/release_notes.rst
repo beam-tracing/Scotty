@@ -1,6 +1,28 @@
 Release notes
 =============
 
+Unreleased (4.0.x)
+------------------
+
+Bug fixes
+~~~~~~~~~
+
+- `beam_me_up() <scotty.beam_me_up.beam_me_up>` takes ``launch_position``
+  as a list or tuple as well as an array; a list gave an ``AttributeError``
+  (#205).
+- A run no longer removes the logging handlers that the user, a notebook or
+  pytest put on the root logger: it removes only the handlers that an
+  earlier run added (#205).
+- `scotty.antenna.lenses.Thick_Lens` no longer prints three debugging lines
+  on every call (#205).
+
+Documentation
+~~~~~~~~~~~~~
+
+- `scotty.geometry.EFITField` says which sign of the poloidal flux it
+  assumes for the direction of the poloidal field, and what to do with a
+  G-EQDSK file whose flux rises outward (#209).
+
 v4.0.0
 ------
 

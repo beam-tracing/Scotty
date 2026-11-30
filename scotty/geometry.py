@@ -647,6 +647,20 @@ class EFITField(InterpolatedField_Cylindrical):
     ``shot`` and ``equil_time``. For a field interpolated from saved grids
     of B, see `InterpolatedField_Cylindrical.from_npz`
 
+    The poloidal field is taken as :math:`\mathbf{B}_p = \nabla \psi \times
+    \nabla \zeta` in the right-handed :math:`(R, \zeta, Z)`, with
+    :math:`\psi` the flux not normalised, so :math:`B_R = -\frac{1}{R}
+    \frac{\partial \psi}{\partial Z}` and :math:`B_Z = \frac{1}{R}
+    \frac{\partial \psi}{\partial R}`. For a plasma current along
+    :math:`+\zeta`, :math:`\psi` must therefore fall outward
+    (``psi_unnorm_boundary < psi_unnorm_axis``), as it does in the MAST-U
+    EFIT++ file checked in #209 (read with `from_MAST_U_saved`). Many G-EQDSK
+    files have :math:`\psi` rising outward whatever the sign of the
+    current; with those, :math:`B_R` and :math:`B_Z` come out reversed unless
+    ``psi_unnorm_axis`` and ``psi_unnorm_boundary`` are given swapped. Check
+    the direction of :math:`B_Z` at the outboard midplane against the sign
+    of the plasma current (#209)
+
     Parameters
     ----------
     R_grid : (N_R,) FloatArray
