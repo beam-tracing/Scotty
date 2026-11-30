@@ -12,9 +12,14 @@ Bug fixes
   (#205).
 - A run no longer removes the logging handlers that the user, a notebook or
   pytest put on the root logger: it removes only the handlers that an
-  earlier run added (#205). It still adds its own console handler to the
-  root logger and sets the root logger's level, so a user's own root handler
-  now also receives Scotty's messages, at that level.
+  earlier run added (#205).
+- Scotty logs to its own ``"scotty"`` logger rather than the root logger: a
+  run attaches its console and file handlers, and sets its level, there, and
+  leaves the root logger's handlers and level alone. ``geometry`` and
+  ``init_bruv``, which logged to the root logger, now log as
+  ``scotty.geometry`` and ``scotty.init_bruv``. Messages still propagate to
+  the root logger, so a handler the user put there receives them too; set
+  ``logging.getLogger("scotty").propagate = False`` to stop that (#205).
 - `scotty.antenna.lenses.Thick_Lens` no longer prints three debugging lines
   on every call (#205).
 
