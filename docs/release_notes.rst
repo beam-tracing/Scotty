@@ -12,8 +12,8 @@ and default to ``None``; and `scotty.init_bruv.ne_settings` takes a new
 argument, ``stacklevel``. `beam_me_up() <scotty.beam_me_up.beam_me_up>`, its
 arguments and its outputs are unchanged. The changes since 4.0.0rc1 follow.
 The notes of 4.0.0rc1 and 4.0.0.dev0, below them, together list the changes
-from v3; "Removed" under 4.0.0.dev0 lists the features of v3 that v4 does not
-have yet.
+from v3. Their "Removed" sections list what v4 dropped from v3, including
+features not yet ported, such as the filter-function widths and the GUI.
 
 Bug fixes
 ~~~~~~~~~
