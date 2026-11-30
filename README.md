@@ -14,7 +14,9 @@ Status
   branch. It has the beam model of v3, with cylindrical (R, ζ, Z) or Cartesian
   (X, Y, Z) coordinates (`geometry="cylindrical"` or `"cartesian"`), and it
   gives its outputs in both. It has been checked against v3 on the test suite
-  and on DIII-D, MAST-U and MAST cases. Please report problems on the
+  and on DIII-D, MAST-U and MAST cases. A few features of v3 are not in v4
+  yet, such as the filter-function widths and the GUI: the release notes list
+  them, under "Removed" in 4.0.0.dev0. Please report problems on the
   [issue tracker](https://github.com/beam-tracing/Scotty/issues).
 - **v3** (latest release 3.2.0) works in cylindrical coordinates only. Use it
   to reproduce work done with v3; see "Moving from v3 to v4" below.

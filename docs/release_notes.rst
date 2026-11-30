@@ -5,11 +5,15 @@ v4.0.0
 ------
 
 The first stable release of Scotty 4, on 30 November 2026. Its interface is
-the one that 4.0.0rc1 froze, with one exception: three helper functions in
-`scotty.fun_general` rename their argument ``tau`` (see Changes below).
-`beam_me_up() <scotty.beam_me_up.beam_me_up>`, its arguments and its outputs
-are unchanged. The changes since 4.0.0rc1 follow; the rc's own notes, below
-them, list every change from v3.
+the one that 4.0.0rc1 froze, apart from three changes listed below: three
+helper functions in `scotty.fun_general` rename their argument ``tau``;
+``delta_R`` and ``delta_Z`` of `scotty.geometry.EFITField` are deprecated
+and default to ``None``; and `scotty.init_bruv.ne_settings` takes a new
+argument, ``stacklevel``. `beam_me_up() <scotty.beam_me_up.beam_me_up>`, its
+arguments and its outputs are unchanged. The changes since 4.0.0rc1 follow.
+The notes of 4.0.0rc1 and 4.0.0.dev0, below them, together list the changes
+from v3; "Removed" under 4.0.0.dev0 lists the features of v3 that v4 does not
+have yet.
 
 Bug fixes
 ~~~~~~~~~
@@ -44,6 +48,8 @@ Changes
   one spacing of 0. Times that are not evenly spaced can warn for an
   ``equil_time`` in the right units that is far from every time. A file or
   fit with one time is not checked.
+- `scotty.init_bruv.ne_settings` takes ``stacklevel`` (default 3), which
+  sets where its warnings point in the caller's code.
 
 Deprecations
 ~~~~~~~~~~~~
