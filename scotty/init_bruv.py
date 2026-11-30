@@ -194,8 +194,9 @@ def launch_beam_DBS_NSTX_MAST_horn_and_lens(launch_freq_GHz):
         raise NotImplementedError(
             f"The launch beam of 'DBS_NSTX_MAST' at {launch_freq_GHz} GHz comes "
             f"from the {name} horn, which is asymmetric (a width and a curvature "
-            "for each of the E and H planes), and Scotty can't yet propagate an "
-            "asymmetric horn's beam through the lens (#192). Use "
+            "for each of the E and H planes), but Scotty's launch beam has one "
+            "width and one curvature; elliptical and astigmatic launch beams are "
+            "#192. Use "
             "`method=\"data\"` (the default of `beam_settings`), or a frequency "
             "above 52.5 GHz (the V band horn)"
         )

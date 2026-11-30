@@ -47,11 +47,13 @@ def slab_on_a_grid():
 def test_q_band_horn_and_lens_is_not_implemented():
     """The Q band horn (up to 52.5 GHz) is asymmetric and returns a width and a
     curvature for each plane; multiplying the list gave a TypeError"""
-    with pytest.raises(NotImplementedError, match="#192"):
-        launch_beam_DBS_NSTX_MAST_horn_and_lens(40.0)
+    for freq_GHz in (40.0, 52.5):
+        with pytest.raises(NotImplementedError, match="#192"):
+            launch_beam_DBS_NSTX_MAST_horn_and_lens(freq_GHz)
     # the V band horn is symmetric and still works
-    width, curvature = launch_beam_DBS_NSTX_MAST_horn_and_lens(60.0)
-    assert np.isfinite(width) and np.isfinite(curvature)
+    for freq_GHz in (52.6, 60.0):
+        width, curvature = launch_beam_DBS_NSTX_MAST_horn_and_lens(freq_GHz)
+        assert np.isfinite(width) and np.isfinite(curvature)
 
 
 # ------------------------- B13: numerical vacuum launch outside the grid
@@ -90,8 +92,14 @@ def test_numerical_vacuum_launch_from_outside_the_grid_says_so(
     """The field is NaN at an antenna outside the grid, so no mode was found
     there and `_O_mode_flag` raised `AttributeError: 'NoneType' object has no
     attribute 'items'`"""
-    with pytest.raises(ValueError, match="outside the field's grid"):
+    with pytest.raises(ValueError, match="are not finite at `launch_position`"):
         _launch_slab(slab_on_a_grid, 0.7, tmp_path)
+
+
+def test_numerical_vacuum_launch_from_inside_the_grid_runs(slab_on_a_grid, tmp_path):
+    """The check leaves a valid launch alone: the antenna inside the grid, in
+    vacuum (psi > 1 there, so the density is zero)"""
+    _launch_slab(slab_on_a_grid, 0.45, tmp_path)
 
 
 # ------------------------------ plot_3d_flux_surfaces on the field's grid
@@ -134,7 +142,8 @@ def test_poloidal_flux_along_a_line_through_the_grid(slab_on_a_grid):
     """The line runs along -X from X = 0.7 m to X = -0.3 m, so it enters the
     grid at X = 0.5 m and leaves it at X = 0.02 m. Inside, the flux is X / L;
     outside, before the entry and past the exit alike, every point gets the
-    first value inside, as the docstring says"""
+    first value inside, as the docstring says. No Scotty code calls it with
+    an array: the entry-point search samples the flux itself"""
     launch = (0.7, 0.0, 0.0)
     distances = np.linspace(0.0, 1.0, 101)
     X, Y, Z = ray_line(*launch, distances, 0.0, 0.0)

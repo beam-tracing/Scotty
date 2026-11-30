@@ -29,9 +29,10 @@ Bug fixes
   of ``"DBS_NSTX_MAST"``) at or below 52.5 GHz raises a `NotImplementedError`
   saying that the asymmetric Q band horn isn't supported yet (#192), rather
   than a `TypeError` (#205).
-- A launch with ``launch_flag="vacuum_numerical"`` from an antenna outside the
-  grid of an interpolated field raises a `ValueError` saying so, rather than
-  an ``AttributeError`` about ``None`` (#205).
+- A launch with ``launch_flag="vacuum_numerical"`` from an antenna where the
+  field is not finite, such as outside the grid of an
+  `scotty.geometry.InterpolatedField_Cartesian`, raises a `ValueError` saying
+  so, rather than an ``AttributeError`` about ``None`` (#205).
 - `scotty.plotting.plot_3d_flux_surfaces` takes None limits (the field's own
   grid) without crashing; the plot's axes span the grid it drew, and its
   title is "Flux surfaces", not "Testing" (#205).

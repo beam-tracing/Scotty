@@ -1546,8 +1546,10 @@ def poloidal_flux_along_ray_line(
     """
     The poloidal flux at `distance_along_line` along the straight line from
     the launch position `(q_X_launch, q_Y_launch, q_Z_launch)` along the launch
-    angles (`ray_line`). Outside the field, where the flux is NaN, it
-    returns NaN, with a warning.
+    angles (`ray_line`). Outside the field, where the flux is NaN: a single
+    distance gives NaN, with a warning; for an array, the points outside get
+    the first value inside (before the field and past it alike), and an
+    array entirely outside gives a single NaN, with a warning.
 
     Parameters
     ----------
