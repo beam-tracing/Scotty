@@ -159,8 +159,49 @@ def find_plasma_entry_position(
             "horizontally towards the axis"
         )
 
+    def _does_not_intersect(distance):
+        """The "does not intersect" error, naming the point of the launch
+        line at `distance`, which should be its closest approach"""
+        q_closest_approach_cartesian = _ray_line_wrapper(distance)
+        q_closest_approach_cylindrical = find_q_labframe_cart_to_cyl(
+            q_closest_approach_cartesian
+        )
+        _str = (
+            f"[X,Y,Z] = {arr2str(q_closest_approach_cartesian)}"
+            if cart
+            else f"[R,zeta,Z] = {arr2str(q_closest_approach_cylindrical)}"
+        )
+        return RuntimeError(
+            f"The ray does not intersect the plasma. Closest point is at {_str}, "
+            f"distance in poloidal flux to boundary = "
+            f"{_poloidal_flux_difference_along_ray_line_wrapper(distance)}"
+        )
+
     start_idx = np.where(~np.isnan(poloidal_flux_arr))[0][0]
     stop_idx = np.nanargmin(poloidal_flux_arr)
+
+    # If the flux is smallest where the line enters the field's domain (for
+    # example at the antenna, when the line runs away from the plasma), or
+    # nowhere on the line reaches `poloidal_flux_enter`, the line misses the
+    # plasma. Check this before refining: with `stop_idx == start_idx` the
+    # refined distances would all be equal, which `CubicSpline` rejects. The
+    # closest approach is refined between the samples next to the smallest
+
+    if stop_idx <= start_idx or poloidal_flux_arr[stop_idx] > poloidal_flux_enter:
+        lower = distance_arr[max(stop_idx - 1, start_idx)]
+        upper = distance_arr[min(stop_idx + 1, num_points - 1)]
+        minimum = minimize_scalar(
+            _poloidal_flux_difference_along_ray_line_wrapper,
+            bounds=(lower, upper),
+            method="bounded",
+        )
+        closest = (
+            minimum.x
+            if np.isfinite(minimum.fun)
+            and minimum.fun <= poloidal_flux_arr[stop_idx] - poloidal_flux_enter
+            else distance_arr[stop_idx]
+        )
+        raise _does_not_intersect(closest)
 
     start_distance = distance_arr[start_idx]
     stop_distance = distance_arr[stop_idx]
@@ -191,19 +232,7 @@ def find_plasma_entry_position(
 
     if len(spline_roots) == 0:
         minimum = minimize_scalar(_poloidal_flux_difference_along_ray_line_wrapper)
-        q_closest_approach_cartesian = _ray_line_wrapper(minimum.x)
-        q_closest_approach_cylindrical = find_q_labframe_cart_to_cyl(
-            q_closest_approach_cartesian
-        )
-        _str = (
-            f"[X,Y,Z] = {arr2str(q_closest_approach_cartesian)}"
-            if cart
-            else f"[R,zeta,Z] = {arr2str(q_closest_approach_cylindrical)}"
-        )
-        raise RuntimeError(
-            f"The ray does not intersect the plasma. Closest point is at {_str},"
-            f"distance in poloidal flux to boundary = {minimum.fun}"
-        )  # type: ignore
+        raise _does_not_intersect(minimum.x)
 
     # The entry is the first crossing along the line, i.e. the smallest spline
     # root. Refine it on the actual flux, bracketed by the neighbouring

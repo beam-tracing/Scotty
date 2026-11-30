@@ -1,7 +1,8 @@
 """Tests for more small fixes after 4.0.0, from issue #205: the Q band horn of
 ``"DBS_NSTX_MAST"`` (B18), a numerical vacuum launch from outside the field's
-grid (B13), `plot_3d_flux_surfaces` with the field's own grid, and the flux
-along a straight line that crosses the field's grid"""
+grid (B13), `plot_3d_flux_surfaces` with the field's own grid, the flux
+along a straight line that crosses the field's grid, and the plasma entry
+search on a launch line that misses the plasma"""
 
 from types import SimpleNamespace
 
@@ -15,6 +16,7 @@ from scotty.beam_me_up import beam_me_up
 from scotty.fun_general import poloidal_flux_along_ray_line, ray_line
 from scotty.geometry import CircularFluxSurfaceField, InterpolatedField_Cartesian
 from scotty.init_bruv import launch_beam_DBS_NSTX_MAST_horn_and_lens
+from scotty.launch import find_plasma_entry_position
 
 # A slab on a Cartesian grid: B along Y, poloidal flux X / L, defined (not
 # NaN) only for 0.02 <= X <= 0.5 m
@@ -159,3 +161,74 @@ def test_poloidal_flux_along_a_line_through_the_grid(slab_on_a_grid):
     assert_allclose(flux[inside], X[inside] / L, rtol=1e-6)
     first_inside = X[inside][0] / L
     assert_allclose(flux[~inside], first_inside, rtol=1e-6)
+
+
+# ------------------- the entry search on a line that misses the plasma
+
+
+@pytest.fixture(scope="module")
+def circular_field():
+    # Flux 1 at R = 2.0 m on the midplane; 2.4 m is outside the plasma but
+    # inside the field's domain
+    return CircularFluxSurfaceField(
+        B_T_axis=1.0, R_axis=1.5, minor_radius_a=0.5, B_p_a=0.1
+    )
+
+
+@pytest.mark.parametrize("toroidal_deg", [90.0, 120.0, 180.0])
+def test_entry_search_on_a_line_running_away_from_the_plasma(
+    circular_field, toroidal_deg
+):
+    """From an antenna at R = 2.4 m, these lines run away from the plasma, so
+    the flux on them is smallest at the antenna. The search raised
+    `CubicSpline`'s "`x` must be strictly increasing sequence" `ValueError`;
+    it must say that the line does not intersect the plasma, with the antenna
+    as the closest point"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
+        find_plasma_entry_position(
+            0.0,
+            toroidal_deg,
+            np.array([2.4, 0.0, 0.0]),
+            "vacuum_analytic",
+            circular_field,
+            1.0,
+        )
+    assert "[R,zeta,Z] = [2.4, 0. , 0. ]" in str(error.value)
+
+
+def test_entry_search_on_a_line_passing_the_plasma(circular_field):
+    """A line that passes over the plasma (closest at R = 2.175 m, Z = 0.390
+    m, flux 2.43) raises the same error, at its closest approach"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
+        find_plasma_entry_position(
+            -60.0,
+            0.0,
+            np.array([2.4, 0.0, 0.0]),
+            "vacuum_analytic",
+            circular_field,
+            1.0,
+        )
+    assert "[R,zeta,Z] = [2.175    , 0.       , 0.3897114]" in str(error.value)
+    assert "boundary = 1.43" in str(error.value)
+
+
+def test_entry_search_still_finds_the_entry(circular_field):
+    """The same antenna, pointed at the axis, enters at R = 2.0 m"""
+    entry = find_plasma_entry_position(
+        0.0, 0.0, np.array([2.4, 0.0, 0.0]), "vacuum_analytic", circular_field, 1.0
+    )
+    assert_allclose(entry, [2.0, 0.0, 0.0], atol=1e-9)
+
+
+def test_entry_search_on_a_slab_from_inside_its_grid(slab_on_a_grid):
+    """In the slab, an antenna at X = 0.3 m (flux 2.14) inside the grid,
+    pointed along +X, sees the flux rise from the antenna"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma"):
+        find_plasma_entry_position(
+            0.0,
+            180.0,
+            np.array([0.3, 0.0, 0.0]),
+            "vacuum_analytic",
+            slab_on_a_grid,
+            1.0,
+        )
