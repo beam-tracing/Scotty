@@ -31,6 +31,7 @@ Submodules
    scotty.derivatives
    scotty.fun_general
    scotty.geometry
+   scotty.gfile
    scotty.hamiltonian
    scotty.init_bruv
    scotty.launch
