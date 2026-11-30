@@ -77,11 +77,15 @@ Moving from v3 to v4
 
 - A v3 script runs with `beam_me_up(**scotty.compat.from_v3_kwargs(kwargs))`.
   It converts v3's arguments and logs each change.
-- Five arguments must be given, as they have no defaults: `geometry`
-  (`"cylindrical"` for v3's coordinates), `launch_flag` (it replaces v3's
-  `vacuumLaunch_flag` and `vacuum_propagation_flag`), `Psi_BC_flag`,
-  `find_B_method` and `density_fit_method`. `from_v3_kwargs` fills in any
-  that a v3 script leaves out, with v3's defaults, and logs each choice.
+- Five arguments that v3 defaulted, or did not have, must now be given:
+  `geometry` (`"cylindrical"` for v3's coordinates), `launch_flag` (it
+  replaces v3's `vacuumLaunch_flag` and `vacuum_propagation_flag`),
+  `Psi_BC_flag`, `find_B_method` and `density_fit_method` (and
+  `temperature_fit_method` in a relativistic run). `from_v3_kwargs` fills in
+  any that a v3 script leaves out and logs each choice. It uses v3's
+  defaults, except that a script which does not set `vacuum_propagation_flag`
+  gets `launch_flag="vacuum_analytic"` with `Psi_BC_flag="continuous"`, not
+  v3's numerical propagation through the vacuum (the release notes say why).
 - The data files are given by their paths (`magnetic_data_path`,
   `ne_data_path`, `Te_data_path`). EFIT and saved UDA files are read with the
   field constructors in `scotty.geometry`, and the field is given to
@@ -121,9 +125,9 @@ Cite
 If you use Scotty in published work, cite [[1]](https://doi.org/10.1088/1361-6587/ac57a1). It describes the beam
 model, and its Appendix A derives beam tracing.
 
-<a id="1">[1]</a>
+[1]
 Hall-Chen, V. H., Parra, F. I., & Hillesheim, J. C. (2022).
-[Beam model of Doppler backscattering](https://iopscience.iop.org/article/10.1088/1361-6587/ac57a1).
+[Beam model of Doppler backscattering](https://doi.org/10.1088/1361-6587/ac57a1).
 *Plasma Physics and Controlled Fusion*, **64**(9), 095002.
 
 
