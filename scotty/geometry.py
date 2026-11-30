@@ -651,15 +651,20 @@ class EFITField(InterpolatedField_Cylindrical):
     \nabla \zeta` in the right-handed :math:`(R, \zeta, Z)`, with
     :math:`\psi` the flux not normalised, so :math:`B_R = -\frac{1}{R}
     \frac{\partial \psi}{\partial Z}` and :math:`B_Z = \frac{1}{R}
-    \frac{\partial \psi}{\partial R}`. For a plasma current along
-    :math:`+\zeta`, :math:`\psi` must therefore fall outward
-    (``psi_unnorm_boundary < psi_unnorm_axis``), as it does in the MAST-U
-    EFIT++ file checked in #209 (read with `from_MAST_U_saved`). Many G-EQDSK
-    files have :math:`\psi` rising outward whatever the sign of the
-    current; with those, :math:`B_R` and :math:`B_Z` come out reversed unless
-    ``psi_unnorm_axis`` and ``psi_unnorm_boundary`` are given swapped. Check
-    the direction of :math:`B_Z` at the outboard midplane against the sign
-    of the plasma current (#209)
+    \frac{\partial \psi}{\partial R}`.
+    Here :math:`\zeta` increases anticlockwise seen from above
+    (:math:`X = R \cos\zeta`, :math:`Y = R \sin\zeta`), and :math:`\psi` is in
+    Wb/rad (the flux divided by :math:`2\pi`). So :math:`\psi` must fall
+    outward (``psi_unnorm_boundary < psi_unnorm_axis``) when the plasma
+    current is along :math:`+\zeta`, and rise outward when it is along
+    :math:`-\zeta` (:math:`\sigma_{Bp} = -1`, as in COCOS 3). A G-EQDSK file
+    in COCOS 1 has :math:`\psi` rising outward for a current along
+    :math:`+\zeta`; with such a file, :math:`B_R` and :math:`B_Z` come out
+    reversed unless ``psi_unnorm_axis`` and ``psi_unnorm_boundary`` are given
+    swapped, with ``psi_norm_2D`` left as it is (0 on the axis, 1 on the
+    boundary). To check a file, compare the sign of :math:`B_Z` at the
+    outboard midplane with the direction of the current: it is negative for a
+    current along :math:`+\zeta` (#209)
 
     Parameters
     ----------

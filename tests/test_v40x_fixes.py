@@ -11,7 +11,7 @@ from numpy.testing import assert_allclose
 from scotty.antenna.lenses import make_my_lens
 from scotty.beam_me_up import beam_me_up
 from scotty.init_bruv import get_parameters_for_Scotty
-from scotty.logger import config_logger
+from scotty.logger import _SCOTTY_HANDLER, config_logger
 
 
 # --------------------------------------- B14: launch_position as a list
@@ -37,9 +37,11 @@ def test_launch_position_may_be_a_list(tmp_path):
 
 @pytest.fixture
 def root_logger():
-    """Restore the root logger's handlers and level after the test"""
+    """Restore the root logger's own handlers and level after the test,
+    leaving out handlers that earlier Scotty runs added"""
     log = logging.getLogger()
-    handlers, level = list(log.handlers), log.level
+    level = log.level
+    handlers = [h for h in log.handlers if not getattr(h, _SCOTTY_HANDLER, False)]
     yield log
     for handler in list(log.handlers):
         if handler not in handlers:
@@ -64,6 +66,9 @@ def test_config_logger_keeps_the_users_handlers(root_logger, tmp_path):
     # the second run replaced the first run's two handlers, not added to them
     assert len(added[1]) == 2
     assert not (added[0] & set(root_logger.handlers))
+    # and the first run's log file was closed
+    (first_file,) = [h for h in added[0] if isinstance(h, logging.FileHandler)]
+    assert first_file.stream is None
 
 
 # --------------------------------------------- the thick lens is quiet

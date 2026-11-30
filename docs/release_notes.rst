@@ -12,7 +12,9 @@ Bug fixes
   (#205).
 - A run no longer removes the logging handlers that the user, a notebook or
   pytest put on the root logger: it removes only the handlers that an
-  earlier run added (#205).
+  earlier run added (#205). It still adds its own console handler to the
+  root logger and sets the root logger's level, so a user's own root handler
+  now also receives Scotty's messages, at that level.
 - `scotty.antenna.lenses.Thick_Lens` no longer prints three debugging lines
   on every call (#205).
 

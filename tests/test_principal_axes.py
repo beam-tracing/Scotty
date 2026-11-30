@@ -221,8 +221,7 @@ def assert_sorted_where_different(first, second):
 
 
 def logged(tmp_path):
-    """`beam_me_up` clears the root logger's handlers, caplog's among them, so
-    warnings are read from the run's log file"""
+    """The warnings, read from the run's log file"""
     (log_file,) = tmp_path.glob("scotty_log*.log")
     return log_file.read_text(encoding="utf-8")
 
