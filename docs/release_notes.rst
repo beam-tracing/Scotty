@@ -429,7 +429,8 @@ v4.0.0.dev0
 Scotty v4 is a rewrite of v3. It is a development version: its interface and
 outputs may still change, and some of v3's features have not been ported. v3
 (latest release 3.2.0) is the stable line; use it for published work, or
-anything you need to reproduce later.
+anything you need to reproduce later. (This was true of 4.0.0.dev0; since
+4.0.0, v4 is the stable version.)
 
 Output layout
 ~~~~~~~~~~~~~
