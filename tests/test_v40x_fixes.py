@@ -1,6 +1,6 @@
 """Tests for the small fixes after 4.0.0, from issue #205: a launch position
 given as a list (B14), the user's own logging handlers (B17), and the debug
-prints in the thick lens. Each test fails on master 96aa209 (4.0.0)"""
+prints in the thick lens. Each test fails with its fix reverted"""
 
 import logging
 import pathlib
