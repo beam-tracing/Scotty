@@ -13,7 +13,6 @@ from scotty.beam_me_up import beam_me_up
 from scotty.init_bruv import get_parameters_for_Scotty
 from scotty.logger import _SCOTTY_HANDLER, config_logger
 
-
 # --------------------------------------- B14: launch_position as a list
 
 
