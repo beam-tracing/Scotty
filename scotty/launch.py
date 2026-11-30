@@ -735,6 +735,26 @@ def find_plasma_entry_parameters(
     # A numerical vacuum launch starts the solvers at the antenna, so it has no
     # entry point: its entry quantities are NaN
     numerical_vacuum = launch_flag == "vacuum_numerical"
+    if numerical_vacuum:
+        # The solvers then start at the antenna, so the field must be defined
+        # there; an interpolated field is NaN outside its grid
+        undefined = [
+            name
+            for name, value in (
+                ("the poloidal flux", field.polflux(*q_initial)),
+                ("|B|", field.magnitude(*q_initial)),
+            )
+            if not np.all(np.isfinite(value))
+        ]
+        if undefined:
+            raise ValueError(
+                "`launch_flag` = 'vacuum_numerical' starts the solvers at the "
+                "antenna, so the field must be defined there, but "
+                f"{' and '.join(undefined)} is NaN at `launch_position` = "
+                f"{np.asarray(q_initial).tolist()}: it is outside the field's "
+                "grid. Extend the grid to the antenna, or use `launch_flag` = "
+                "'vacuum_analytic'"
+            )
     distance_from_launch_to_entry = (
         np.nan
         if numerical_vacuum

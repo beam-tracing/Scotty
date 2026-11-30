@@ -188,6 +188,17 @@ def launch_beam_DBS_NSTX_MAST_horn_and_lens(launch_freq_GHz):
     wavenumber_K0 = freq_GHz_to_wavenumber(launch_freq_GHz)
 
     horn_width, horn_curvature = myHorn.output_beam(launch_freq_GHz)
+    if np.ndim(horn_width) > 0 or np.ndim(horn_curvature) > 0:
+        # The Q band horn is asymmetric: it gives a width and a curvature for
+        # each of the E and H planes, which the circular Psi below can't take
+        raise NotImplementedError(
+            f"The launch beam of 'DBS_NSTX_MAST' at {launch_freq_GHz} GHz comes "
+            f"from the {name} horn, which is asymmetric (a width and a curvature "
+            "for each of the E and H planes), and Scotty can't yet propagate an "
+            "asymmetric horn's beam through the lens (#192). Use "
+            "`method=\"data\"` (the default of `beam_settings`), or a frequency "
+            "above 52.5 GHz (the V band horn)"
+        )
 
     Psi_w_horn_cartersian = np.array(
         [
