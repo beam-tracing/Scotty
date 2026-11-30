@@ -53,9 +53,7 @@ def test_ray_line_distance_is_in_metres_and_named():
         poloidal_launch_angle_deg_Torbeam=4.0,
         toroidal_launch_angle_deg_Torbeam=2.0,
     )
-    assert_allclose(
-        np.linalg.norm(points.T - launch, axis=1), [0.3, 0.7], rtol=1e-12
-    )
+    assert_allclose(np.linalg.norm(points.T - launch, axis=1), [0.3, 0.7], rtol=1e-12)
 
 
 # ------------------------------------------ #204: Hamiltonian assignment

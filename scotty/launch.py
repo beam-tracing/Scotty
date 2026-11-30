@@ -174,7 +174,9 @@ def find_plasma_entry_position(
     poloidal_flux_arr_refined = field.polflux_cartesian(*ray_line(*q_launch_cartesian, distance_arr_refined, poloidal_launch_angle_deg_Torbeam, toroidal_launch_angle_deg_Torbeam))  # type: ignore
 
     if np.isnan(poloidal_flux_arr_refined).all():
-        log.warning(f"NaNs should not occur in the refined search along the launch line")
+        log.warning(
+            f"NaNs should not occur in the refined search along the launch line"
+        )
 
     spline = CubicSpline(
         distance_arr_refined,
