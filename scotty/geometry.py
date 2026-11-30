@@ -652,12 +652,14 @@ class EFITField(InterpolatedField_Cylindrical):
     :math:`\psi` the flux not normalised, so :math:`B_R = -\frac{1}{R}
     \frac{\partial \psi}{\partial Z}` and :math:`B_Z = \frac{1}{R}
     \frac{\partial \psi}{\partial R}`.
-    Here :math:`\zeta` increases anticlockwise seen from above
-    (:math:`X = R \cos\zeta`, :math:`Y = R \sin\zeta`), and :math:`\psi` is in
-    Wb/rad (the flux divided by :math:`2\pi`). So :math:`\psi` must fall
-    outward (``psi_unnorm_boundary < psi_unnorm_axis``) when the plasma
-    current is along :math:`+\zeta`, and rise outward when it is along
-    :math:`-\zeta` (:math:`\sigma_{Bp} = -1`, as in COCOS 3). A G-EQDSK file
+    This is :math:`\sigma_{Bp} = -1`, as in COCOS 3. Here :math:`\zeta`
+    increases anticlockwise seen from above (:math:`X = R \cos\zeta`,
+    :math:`Y = R \sin\zeta`), and :math:`\psi` is in Wb/rad (the flux divided
+    by :math:`2\pi`; divide a flux in Wb, as in COCOS 11 to 18, by
+    :math:`2\pi` first). So :math:`\psi` must fall outward
+    (``psi_unnorm_boundary < psi_unnorm_axis``) when the plasma current is
+    along :math:`+\zeta`, and rise outward when it is along :math:`-\zeta`.
+    A G-EQDSK file
     in COCOS 1 has :math:`\psi` rising outward for a current along
     :math:`+\zeta`; with such a file, :math:`B_R` and :math:`B_Z` come out
     reversed unless ``psi_unnorm_axis`` and ``psi_unnorm_boundary`` are given
