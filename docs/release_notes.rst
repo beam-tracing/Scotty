@@ -4,8 +4,36 @@ Release notes
 Unreleased
 ----------
 
+Bug fixes
+~~~~~~~~~
+
+- `scotty.fun_general.poloidal_flux_along_ray_line` gives the right fluxes
+  for an array of ``tau``: it read the (3, N) positions of
+  `scotty.fun_general.ray_line` as (N, 3) (#204).
+- `scotty.hamiltonian.assign_hamiltonians` warns when the size of H at the
+  launch is above ``tol_H``; a large negative H gave no warning (#204).
+- `scotty.plotting.plot_3d_flux_surfaces`, and so
+  `scotty.plotting.plot_3d_beam_in_plasma`, work for a cylindrical field:
+  they called ``field.poloidal_flux``, which no field has (#204).
+- The field constructors that read a file with several times warn when
+  ``equil_time`` is further from the nearest time in the file, which they
+  take, than the file's time spacing, as when ``equil_time`` is in ms and the
+  file's times are in s.
+
+Deprecations
+~~~~~~~~~~~~
+
+- ``delta_R`` and ``delta_Z`` of `scotty.geometry.EFITField` and its
+  constructors do nothing (the flux derivatives come from the spline). Giving
+  either now gives a ``FutureWarning``; they will be removed after Scotty 4.x
+  (#204).
+
 Packaging
 ~~~~~~~~~
+
+- The GitHub Actions workflows use the current versions of the actions
+  (``checkout``, ``setup-python``, ``git-auto-commit-action``), and the tests
+  run on Python 3.14 too.
 
 - A source archive without ``.git`` (such as GitHub's source zip of a
   release) installs: ``.git_archival.txt`` gives ``setuptools_scm`` the

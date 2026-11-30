@@ -1549,10 +1549,10 @@ def poloidal_flux_along_ray_line(
     ----------
     q_X_launch, q_Y_launch, q_Z_launch : float
         Launch position, in Cartesian coordinates
-    tau : float
-        Distance along the line from the launch position, in m. Only a
-        number gives the right value: an array of `tau` gives wrong values,
-        so call it once for each point
+    tau : float or array
+        Distance along the line from the launch position, in m. For an
+        array, NaNs outside the field are replaced by the first value
+        inside it
     poloidal_launch_angle_deg_Torbeam : float
         Poloidal launch angle, in the TORBEAM convention, in degrees
     toroidal_launch_angle_deg_Torbeam : float
@@ -1588,12 +1588,11 @@ def poloidal_flux_along_ray_line(
             poloidal_flux = np.nan
 
     elif positions.ndim == 2:
-        poloidal_flux = _field_cart_polflux(
-            positions[:, 0], positions[:, 1], positions[:, 2]
-        )
+        # `ray_line` returns shape (3, N): one row each for X, Y, Z
+        poloidal_flux = _field_cart_polflux(positions[0], positions[1], positions[2])
         if np.all(np.isnan(poloidal_flux)):
             _printmsg = "\n".join(
-                f"            - [{position}]" for position in positions
+                f"            - [{position}]" for position in positions.T
             )
             log.warning(f"""
         Poloidal fluxes are NaNs at all points queried: [X,Y,Z] = \n{_printmsg}
@@ -1630,9 +1629,9 @@ def poloidal_flux_difference_along_ray_line(
     ----------
     q_X_launch, q_Y_launch, q_Z_launch : float
         Launch position, in Cartesian coordinates
-    tau : float
-        Distance along the line from the launch position, in m (a number
-        only, as for `poloidal_flux_along_ray_line`)
+    tau : float or array
+        Distance along the line from the launch position, in m (as for
+        `poloidal_flux_along_ray_line`)
     poloidal_launch_angle_deg_Torbeam : float
         Poloidal launch angle, in the TORBEAM convention, in degrees
     toroidal_launch_angle_deg_Torbeam : float

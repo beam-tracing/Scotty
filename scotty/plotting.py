@@ -493,11 +493,9 @@ def plot_3d_flux_surfaces(
         X = field.R_coord if xlims is None else np.linspace(*xlims)  # type: ignore
         Y = np.linspace(-0.5, 0.5, 41) if ylims is None else np.linspace(*ylims)  # type: ignore
         XX, YY, ZZ = np.meshgrid(X, Y, Z, indexing="ij")
-        flux_coord = (
-            np.sqrt(field.poloidal_flux(np.sqrt(XX**2 + YY**2), ZZ))
-            if use_rho
-            else field.poloidal_flux(np.sqrt(XX**2 + YY**2), ZZ)
-        )
+        RR = np.sqrt(XX**2 + YY**2)
+        polflux = np.asarray(field.polflux(RR, np.zeros_like(RR), ZZ))
+        flux_coord = np.sqrt(polflux) if use_rho else polflux
         flux_coord = cast(FloatArray, flux_coord)
 
     # masking to remove NaNs and outside LCFS, to see if we can speed up plotting time

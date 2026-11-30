@@ -516,8 +516,8 @@ def assign_hamiltonians(
     tol_H: float = 1e-5,
 ) -> Tuple[Hamiltonian, Hamiltonian]:
     """The Hamiltonian of the traced mode, `mode_flag_initial`, and the other
-    one, as ``(H, H_other)``. It logs a warning if, at the initial point, H
-    is above `tol_H` and above H_other"""
+    one, as ``(H, H_other)``. It logs a warning if, at the initial point, the
+    size of H is above `tol_H` and above the size of H_other"""
 
     log.debug(
         f"Assigning the correct Hamiltonian corresponding to `mode_flag_initial` = {mode_flag_initial}"
@@ -531,9 +531,10 @@ def assign_hamiltonians(
     # Checking to make sure H = 0 (i.e. it is indeed the correct solution)
     H_val = H(q_initial, K_initial)
     H_other_val = H_other(q_initial, K_initial)
-    if H_val > tol_H and H_val > H_other_val:
+    # H can be negative, so compare sizes: a large negative H is as wrong as a large positive one
+    if abs(H_val) > tol_H and abs(H_val) > abs(H_other_val):
         log.warning(
-            f"`mode_flag` and `Hamiltonian` may not be selected correctly: H = {H_val} > H_tol = {tol_H} for `mode_flag_initial` = {mode_flag_initial}"
+            f"`mode_flag` and `Hamiltonian` may not be selected correctly: |H| = {abs(H_val)} > H_tol = {tol_H} for `mode_flag_initial` = {mode_flag_initial}"
         )
         log.warning(f"This may or may not cause issues")
 
