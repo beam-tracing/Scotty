@@ -99,10 +99,6 @@ class Thick_Lens(Lens):
         Psi_w_out2 = np.zeros_like(Psi_w_in, dtype="complex128")
 
         Psi_w_in2 = np.conj(Psi_w_in)
-        print("B", T_over_N)
-        print("C", -1 / self.focal_length)
-        print("D", (1 - T_over_N / self.focal_length))
-        # T_over_N = 0
         for ii in range(0, 2):
             Psi_w_out2[ii, ii] = (
                 wavenumber

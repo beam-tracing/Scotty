@@ -117,9 +117,8 @@ def test_Psi_g_relation_holds(steered_run):
 
 def test_Psi_g_check_warns_for_piecewise_linear_density(tmp_path):
     """With the density given as a piecewise-linear table, H has kinks and Psi
-    drifts off the beam (about 0.5 relative at most points). `beam_me_up` clears
-    the root logger's handlers, caplog's among them, so the warning is read from
-    the run's log file"""
+    drifts off the beam (about 0.5 relative at most points). The warning is read
+    from the run's log file"""
     kwargs_dict = get_parameters_for_Scotty("DBS_synthetic")
     smooth = kwargs_dict["density_fit_method"]
     psi_table = np.linspace(0.0, 1.0, 12)

@@ -10,6 +10,10 @@ import pathlib
 import time
 from typing import Any, Callable, Optional, Tuple, Union, ParamSpec, TypeVar
 
+# Attribute set on the handlers `config_logger` adds, so that the next run
+# removes those and leaves the user's own
+_SCOTTY_HANDLER = "_scotty_handler"
+
 _valid_log_level_dict = {
     "debug": 10,
     "info": 20,
@@ -83,12 +87,16 @@ def config_logger(
     and above go to the console, and, if ``file_log_level`` is given, those at
     that level and above go to ``output_path / f"scotty_log{output_filename_suffix}.log"``
     (appended to). It also adds the level ``"trace"`` (5), below ``"debug"``.
-    Handlers left by an earlier run are removed."""
+    Handlers that an earlier run added are removed; handlers set up by the
+    user (or by a notebook, or pytest) are left alone."""
     log = logging.getLogger()
 
-    # If there are any existing handles (from previous runs), clear them
-    if log.hasHandlers():
-        log.handlers.clear()
+    # Remove only the handlers an earlier run added, which carry
+    # `_SCOTTY_HANDLER` (#205, B17)
+    ours = [h for h in log.handlers if getattr(h, _SCOTTY_HANDLER, False)]
+    for handler in ours:
+        log.removeHandler(handler)
+        handler.close()
 
     log_message_format = logging.Formatter(
         "%(levelname)8s  >  %(funcName)s()  >  %(filename)s:%(lineno)-4s  >  %(message)s"
@@ -106,6 +114,7 @@ def config_logger(
     console_handler = logging.StreamHandler()
     console_handler.setLevel(console_log_level)
     console_handler.setFormatter(log_message_format)
+    setattr(console_handler, _SCOTTY_HANDLER, True)
     log.addHandler(console_handler)
 
     # Create file handler (print logs to file)
@@ -115,6 +124,7 @@ def config_logger(
         file_handler = logging.FileHandler(log_filename, mode="a", encoding="utf-8")
         file_handler.setLevel(file_log_level)
         file_handler.setFormatter(log_message_format)
+        setattr(file_handler, _SCOTTY_HANDLER, True)
         log.addHandler(file_handler)
 
     # Setting the log level

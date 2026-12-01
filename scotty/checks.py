@@ -295,7 +295,8 @@ class Parameters:
         self.launch_beam_curvature = _circular_launch_beam(
             "launch_beam_curvature", launch_beam_curvature
         )
-        self.q_launch = q_launch
+        # A list or tuple works as well as an array (#205, B14)
+        self.q_launch = np.asarray(q_launch, dtype=float)
         self.mode_flag_launch = self._check_mode_flag(mode_flag_launch)
 
         ##################################################
