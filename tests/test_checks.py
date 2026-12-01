@@ -167,7 +167,7 @@ def test_vacuum_numerical_refuses_boundary_conditions(tmp_path, Psi_BC_flag):
 
 def test_boundary_flag_is_now_Psi_BC_flag(tmp_path, caplog):
     """C1: the v4 name `boundary_flag` is gone; it is an unused keyword"""
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         dt = beam_me_up(**_synthetic(tmp_path, boundary_flag="discontinuous"))
     assert str(dt["inputs"]["Psi_BC_flag"].values) == "continuous"
     assert "boundary_flag" in caplog.text

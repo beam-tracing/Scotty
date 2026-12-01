@@ -33,7 +33,7 @@ from scotty.profile_fit import QuadraticFit, TanhFit, PolynomialFit, ProfileFit
 from typing import Callable, Dict, NamedTuple, Optional, Any, Literal
 from scotty.typing import PathLike
 
-log = logging.getLogger()
+log = logging.getLogger(__name__)
 
 ##################################################
 #

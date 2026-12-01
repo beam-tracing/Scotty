@@ -21,7 +21,7 @@ from scotty.torbeam import Torbeam
 from scotty.typing import ArrayLike, FloatArray, PathLike
 from typing import cast, Callable, Literal, Optional, Tuple, Union, List
 
-log = logging.getLogger()
+log = logging.getLogger(__name__)
 
 ##################################################
 #
