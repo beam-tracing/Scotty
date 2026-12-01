@@ -4,7 +4,8 @@ Scotty
 Scotty is a beam-tracing code for Doppler backscattering (DBS) synthetic
 diagnostics in tokamaks. It launches a Gaussian beam, traces it through the
 plasma, and computes where along the beam the signal comes from and how
-strong it is: the filter functions of the beam model of DBS [[1]](#1).
+strong it is: the filter functions of the beam model of DBS
+[[1]](https://doi.org/10.1088/1361-6587/ac57a1).
 
 
 Status
@@ -69,7 +70,8 @@ dt = beam_me_up(**kwargs)  # also saved as scotty_output.h5
 print(dt["diagnostics/dbs"]["filterfun_all"])
 ```
 
-More examples are in [`Examples/`](Examples/).
+More examples are in
+[`Examples/`](https://github.com/beam-tracing/Scotty/tree/master/Examples).
 
 
 Moving from v3 to v4
@@ -77,8 +79,21 @@ Moving from v3 to v4
 
 - A v3 script runs with `beam_me_up(**scotty.compat.from_v3_kwargs(kwargs))`.
   It converts v3's arguments and logs each change.
-- `find_B_method` and `density_fit_method` must be given: they have no
-  defaults.
+- Five arguments that v3 defaulted, or did not have, must now be given:
+  `geometry` (`"cylindrical"` for v3's coordinates), `launch_flag` (it
+  replaces v3's `vacuumLaunch_flag` and `vacuum_propagation_flag`),
+  `Psi_BC_flag`, `find_B_method` and `density_fit_method` (and
+  `temperature_fit_method` in a relativistic run). `from_v3_kwargs` fills in
+  any that a v3 script leaves out and logs each choice. It uses v3's
+  defaults, with two exceptions, so a converted script can give results
+  different from v3's:
+  - a vacuum launch (v3's default) that leaves `vacuum_propagation_flag`
+    unset gets `launch_flag="vacuum_analytic"`, not v3's numerical
+    propagation, which is not converged across the kink in the density at
+    the plasma edge;
+  - `launch_flag="vacuum_analytic"` with `Psi_BC_flag` unset gets
+    `Psi_BC_flag="continuous"`, not v3's `None`, which assumes that the
+    density is flat at the plasma edge.
 - The data files are given by their paths (`magnetic_data_path`,
   `ne_data_path`, `Te_data_path`). EFIT and saved UDA files are read with the
   field constructors in `scotty.geometry`, and the field is given to
@@ -86,8 +101,8 @@ Moving from v3 to v4
 - The output has the groups `inputs`, `solver`, `beam` and `diagnostics/dbs`.
   `scotty.compat.convert_output_file` converts output files between the two
   versions.
-- The release notes list every change, and say which ones change results:
-  [`docs/release_notes.rst`](docs/release_notes.rst).
+- The [release notes](https://scotty.readthedocs.io/en/stable/release_notes.html)
+  list every change, and say which ones change results.
 
 
 Documentation
@@ -115,12 +130,13 @@ Open an issue on the [issue tracker](https://github.com/beam-tracing/Scotty/issu
 Cite
 ----
 
-If you use Scotty in published work, cite [[1]](#1). It describes the beam
-model, and its Appendix A derives beam tracing.
+If you use Scotty in published work, cite
+[[1]](https://doi.org/10.1088/1361-6587/ac57a1). It describes the beam model,
+and its Appendix A derives beam tracing.
 
-<a id="1">[1]</a>
+[1]
 Hall-Chen, V. H., Parra, F. I., & Hillesheim, J. C. (2022).
-[Beam model of Doppler backscattering](https://iopscience.iop.org/article/10.1088/1361-6587/ac57a1).
+[Beam model of Doppler backscattering](https://doi.org/10.1088/1361-6587/ac57a1).
 *Plasma Physics and Controlled Fusion*, **64**(9), 095002.
 
 
@@ -128,4 +144,4 @@ License
 -------
 
 Scotty is licensed under the GNU General Public License, version 3
-([`LICENSE.md`](LICENSE.md)).
+([`LICENSE.md`](https://github.com/beam-tracing/Scotty/blob/master/LICENSE.md)).
