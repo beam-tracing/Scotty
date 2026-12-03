@@ -1,8 +1,15 @@
 Release notes
 =============
 
-Unreleased
-----------
+v4.0.1
+------
+
+Bug fixes after 4.0.0, and a reader for G-EQDSK files (`scotty.gfile`), in
+December 2026. `beam_me_up() <scotty.beam_me_up.beam_me_up>` has the same
+arguments and outputs as in 4.0.0, and a run that worked in 4.0.0 gives the
+same results, with one exception: a vacuum launch from a point that is
+already inside the plasma could return a wrong entry point, and now raises an
+error (see `scotty.launch.find_plasma_entry_position` below).
 
 New features
 ~~~~~~~~~~~~
@@ -15,8 +22,6 @@ New features
   The command ``scotty-gfile`` runs it. By default the poloidal field's sign
   follows Ampère's law from the gfile's current; ``bpol_sign="efitfield"``
   gives the sign of `scotty.geometry.EFITField` instead (#209).
-Unreleased (4.0.x)
-------------------
 
 Bug fixes
 ~~~~~~~~~
@@ -81,6 +86,12 @@ Removed
   writing density profiles and plotting topfiles, most with hard-coded paths
   to the author's own files. Scotty does not import them. The ``v3`` branch
   keeps them.
+
+Packaging
+~~~~~~~~~
+
+- ``contourpy``, which `scotty.gfile` uses, is now listed as a dependency. It
+  was already installed with ``matplotlib``.
 
 Documentation
 ~~~~~~~~~~~~~
