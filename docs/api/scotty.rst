@@ -34,6 +34,7 @@ Submodules
    scotty.gfile
    scotty.hamiltonian
    scotty.init_bruv
+   scotty.jax_beam_solver
    scotty.jax_hamiltonian
    scotty.launch
    scotty.logger

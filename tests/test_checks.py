@@ -361,6 +361,15 @@ def test_resonance_flag_raises_that_it_is_replaced(tmp_path, monkeypatch, value)
         assert name in message
 
 
+def test_beam_solver_method_checked(tmp_path):
+    parameters = get_parameters_for_Scotty("DBS_synthetic")
+    parameters.update(output_path=str(tmp_path) + "/", console_log_level="WARNING")
+    with pytest.raises(ValueError, match="beam_solver_method must be"):
+        beam_me_up(**parameters, beam_solver_method="odeint")
+    with pytest.raises(ValueError, match="needs derivative_method='jax'"):
+        beam_me_up(**parameters, beam_solver_method="diffrax")
+
+
 def test_check_Psi_output_removed():
     """C13: it warned on every run"""
     import scotty.checks

@@ -169,6 +169,7 @@ def beam_me_up(
     upper_hybrid_flag: VALID_RESONANCE_FLAGS = "stop",  # at the upper hybrid layer (X-mode only): "stop" (1e-2 short of it) or "raise"
     auto_delta_sign: bool = True,  # For flipping signs to maintain forward difference
     derivative_method: str = "finite-difference",  # or "jax": exact derivatives of H (optional JAX)
+    beam_solver_method: str = "scipy",  # or "diffrax" (with derivative_method="jax"): the compiled beam solve
     delta_X: float = 1e-5,  # in m, as the other spatial steps
     delta_Y: float = 1e-5,
     delta_R: float = 1e-5,
@@ -409,6 +410,29 @@ def beam_me_up(
         so at the default ``rtol`` the solve can go over it and give the same
         wrong result as "jax". Ray-tracing runs are not affected, since the
         ray needs only first derivatives
+    beam_solver_method : {"scipy", "diffrax"}, default "scipy"
+        The ODE solver of the beam solve (q, K and Psi from the launch to
+        the ray's end): SciPy's ``solve_ivp`` (RK45), or the same method
+        (Dormand-Prince 5(4)) from the optional package diffrax, compiled
+        with H's derivatives by JAX (``derivative_method="jax"`` only;
+        installed by the extra ``jax`` on Python 3.11 or later). The
+        tolerances mean the same in both; the step-size rules differ
+        slightly, so the two agree to within the tolerances, not to
+        rounding, except on the last few output points (below). The first
+        diffrax solve of a process includes a compile of a few seconds. The
+        ray solve (to find where the beam stops) still uses SciPy, so this
+        is not used with ``ray_tracing_flag=True``. See
+        `scotty.jax_beam_solver`. A last step that crosses the plasma edge,
+        where the density has a kink, has an error that neither solver's
+        step-size control sees, so the last few output points can be off the
+        dispersion relation by more than the tolerance. By how much depends
+        on where that step starts and how close to the edge the last output
+        point falls; diffrax can cross with a larger step. For
+        DBS_synthetic's X-mode beam steered 10 degrees toroidally,
+        ``|H_Booker|`` on the last point is 2.3e-3 with diffrax and 4.5e-4
+        with SciPy at the default rtol, 1e-4 (it is above rtol on 9 of the
+        4002 points with diffrax and on 7 with SciPy), and 3.8e-5 and 3.3e-9
+        at rtol 1e-5
     delta_X, delta_Y, delta_R, delta_Z : float, default 1e-5
         Spatial finite-difference steps, in m: ``delta_X`` and ``delta_Y`` for
         ``geometry="cartesian"``, ``delta_R`` for ``"cylindrical"``,
@@ -620,6 +644,7 @@ def beam_me_up(
         upper_hybrid_flag=upper_hybrid_flag,
         auto_delta_sign=auto_delta_sign,
         derivative_method=derivative_method,
+        beam_solver_method=beam_solver_method,
         deltas_cylindrical=np.array(
             [delta_R, delta_Z, delta_K_R, delta_K_zeta, delta_K_Z], dtype=float
         ),
@@ -957,6 +982,11 @@ def beam_me_up(
     ##################################################
     """)
 
+        if params.beam_solver_method == "diffrax":
+            # Imported here so that Scotty runs without diffrax installed
+            from scotty.jax_beam_solver import beam_tracing_diffrax as beam_solver
+        else:
+            beam_solver = beam_tracing
         (
             params.solver_status,
             params.solver_nfev,
@@ -965,7 +995,7 @@ def beam_me_up(
             params.q_output,  # (N, 3)
             params.K_output,  # (N, 3)
             params.Psi_3D_output_labframe,  # (N, 3, 3)
-        ) = beam_tracing(
+        ) = beam_solver(
             tau_leave=tau_terminating_event,
             tau_points=tau_points,
             q_initial=params.q_initial,
