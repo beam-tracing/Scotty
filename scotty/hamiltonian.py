@@ -175,9 +175,35 @@ class Hamiltonian:
         Electron temperature (in keV) as a function of the normalised
         poloidal flux, for the relativistic mass correction; ``None`` for
         none
+    derivative_method : {"finite-difference", "jax"}
+        How `derivatives` finds the derivatives of H: by Scotty's finite
+        differences with the steps ``deltas`` (the default), or exactly, by
+        automatic differentiation with the optional package JAX (cylindrical
+        fields only; see `scotty.jax_hamiltonian`). Importing JAX this way
+        switches on its 64-bit mode (``jax_enable_x64``) for the whole
+        process, which other JAX code in it then shares. With JAX the steps
+        ``deltas`` still set the finite differences Scotty takes outside H
+        (of the field direction and ψ in the analysis, and of the field in
+        the launch's boundary conditions) and the direction of the one-sided
+        stencils. With "jax", the derivatives of H where it has a kink (in the
+        density, the temperature or the field) miss the delta function there,
+        so a solve that crosses one misses the jump in Psi and is wrong beyond
+        it. This class has no check for that, so keep the points it is given
+        on one side of every kink
+    poloidal_flux_enter : float, optional
+        The poloidal flux where the ray enters the plasma, used with
+        ``derivative_method="jax"`` only: within 1e-9 (relative) of it, the
+        density's and temperature's derivatives are the plasma side's, as the
+        finite differences take them at the entry. ``None``: the density's
+        zero point, or the end of its data if they end inside it. It must
+        not lie beyond the density's zero point (`beam_me_up` checks this);
+        if it does, the derivatives there are the fit's, not zero
     """
 
     wavenumber: float
+    # Set by `__init__` for derivative_method="jax"; a class default so that
+    # subclasses which don't call `__init__` (the test stubs) still work
+    _jax = None
 
     def __init__(
         self,
@@ -187,9 +213,12 @@ class Hamiltonian:
         field: VALID_FIELDS,
         density_fit: ProfileFitLike,
         temperature_fit: Optional[ProfileFitLike] = None,
+        derivative_method: str = "finite-difference",
+        poloidal_flux_enter: Optional[float] = None,
     ):
 
         self.angular_frequency = launch_angular_freq
+        self.poloidal_flux_enter = poloidal_flux_enter
         self.wavenumber = angular_frequency_to_wavenumber(launch_angular_freq)
         self.mode_flag = mode_flag
         self.field = field
@@ -240,6 +269,23 @@ class Hamiltonian:
                 return np.array([K_X, K_Y, K_Z])  # type: ignore
 
         self._K_vec = _K_vec
+
+        if derivative_method not in ("finite-difference", "jax"):
+            raise ValueError(
+                "derivative_method must be 'finite-difference' or 'jax', "
+                f"not {derivative_method!r}"
+            )
+        self.derivative_method = derivative_method
+        self._jax = None
+        if derivative_method == "jax":
+            if not isinstance(field, MagneticField_Cylindrical):
+                raise NotImplementedError(
+                    "derivative_method='jax' is for cylindrical fields only"
+                )
+            # Imported here so that Scotty runs without JAX installed
+            from scotty.jax_hamiltonian import JaxDerivatives
+
+            self._jax = JaxDerivatives(self)
 
         log.debug(f"""
         ##################################################
@@ -375,6 +421,9 @@ class Hamiltonian:
             `dH_dX`, `dH_dKX`, etc.
         """
 
+        if self._jax is not None:
+            return self._jax.derivatives(q, K, second_order)
+
         # Each value is (dims, stencil) for `stencil_derivatives`
         requests: Dict[str, Any]
 
@@ -494,9 +543,12 @@ def initialise_hamiltonians(
     field: VALID_FIELDS,
     density_fit: ProfileFitLike,
     temperature_fit: Optional[ProfileFitLike] = None,
+    derivative_method: str = "finite-difference",
+    poloidal_flux_enter: Optional[float] = None,
 ) -> Tuple[Hamiltonian, Hamiltonian]:
     """The two `Hamiltonian` objects, for `mode_flag` = +1 and -1, with the
-    same field, profiles and finite-difference steps"""
+    same field, profiles, finite-difference steps, ``derivative_method`` and
+    ``poloidal_flux_enter``"""
 
     log.info(f"Initialising Hamiltonians for `mode_flag` = +1 and -1")
 
@@ -507,6 +559,8 @@ def initialise_hamiltonians(
         field=field,
         density_fit=density_fit,
         temperature_fit=temperature_fit,
+        derivative_method=derivative_method,
+        poloidal_flux_enter=poloidal_flux_enter,
     )
 
     H_neg1 = Hamiltonian(
@@ -516,6 +570,8 @@ def initialise_hamiltonians(
         field=field,
         density_fit=density_fit,
         temperature_fit=temperature_fit,
+        derivative_method=derivative_method,
+        poloidal_flux_enter=poloidal_flux_enter,
     )
 
     return H_pos1, H_neg1
