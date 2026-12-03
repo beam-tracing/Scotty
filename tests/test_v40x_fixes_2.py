@@ -1,8 +1,10 @@
 """Tests for more small fixes after 4.0.0, from issue #205: the Q band horn of
 ``"DBS_NSTX_MAST"`` (B18), a numerical vacuum launch from outside the field's
-grid (B13), `plot_3d_flux_surfaces` with the field's own grid, and the flux
-along a straight line that crosses the field's grid"""
+grid (B13), `plot_3d_flux_surfaces` with the field's own grid, the flux
+along a straight line that crosses the field's grid, and the plasma entry
+search on a launch line that misses the plasma"""
 
+import re
 from types import SimpleNamespace
 
 import numpy as np
@@ -15,6 +17,7 @@ from scotty.beam_me_up import beam_me_up
 from scotty.fun_general import poloidal_flux_along_ray_line, ray_line
 from scotty.geometry import CircularFluxSurfaceField, InterpolatedField_Cartesian
 from scotty.init_bruv import launch_beam_DBS_NSTX_MAST_horn_and_lens
+from scotty.launch import find_plasma_entry_position
 
 # A slab on a Cartesian grid: B along Y, poloidal flux X / L, defined (not
 # NaN) only for 0.02 <= X <= 0.5 m
@@ -159,3 +162,179 @@ def test_poloidal_flux_along_a_line_through_the_grid(slab_on_a_grid):
     assert_allclose(flux[inside], X[inside] / L, rtol=1e-6)
     first_inside = X[inside][0] / L
     assert_allclose(flux[~inside], first_inside, rtol=1e-6)
+
+
+# ------------------- the entry search on a line that misses the plasma
+
+
+@pytest.fixture(scope="module")
+def circular_field():
+    # Flux 1 at R = 2.0 m on the midplane; 2.4 m is outside the plasma but
+    # inside the field's domain
+    return CircularFluxSurfaceField(
+        B_T_axis=1.0, R_axis=1.5, minor_radius_a=0.5, B_p_a=0.1
+    )
+
+
+@pytest.mark.parametrize("toroidal_deg", [90.0, 120.0, 180.0])
+def test_entry_search_on_a_line_running_away_from_the_plasma(
+    circular_field, toroidal_deg
+):
+    """From an antenna at R = 2.4 m, these lines run away from the plasma, so
+    the flux on them is smallest at the antenna. The search raised
+    `CubicSpline`'s "`x` must be strictly increasing sequence" `ValueError`;
+    it must say that the line does not intersect the plasma, with the antenna
+    as the closest point"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
+        find_plasma_entry_position(
+            0.0,
+            toroidal_deg,
+            np.array([2.4, 0.0, 0.0]),
+            "vacuum_analytic",
+            circular_field,
+            1.0,
+        )
+    assert "[R,zeta,Z] = [2.4, 0. , 0. ]" in str(error.value)
+
+
+def _numbers_in(message, after):
+    """The numbers in `message` after the text `after`"""
+    tail = message.split(after, 1)[1]
+    return [float(x) for x in re.findall(r"-?\d+\.?\d*(?:e[-+]?\d+)?", tail)]
+
+
+def test_entry_search_on_a_line_passing_the_plasma(circular_field):
+    """A line that passes over the plasma raises the same error, at its
+    closest approach to the axis: 0.9 cos 60 deg = 0.45 m from the antenna
+    along the line, at R = 2.175 m, Z = 0.390 m, which is 0.9 sin 60 deg =
+    0.779 m from the axis, where the flux is (0.779 / 0.5)^2 = 2.43"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
+        find_plasma_entry_position(
+            -60.0,
+            0.0,
+            np.array([2.4, 0.0, 0.0]),
+            "vacuum_analytic",
+            circular_field,
+            1.0,
+        )
+    point = _numbers_in(str(error.value), "[R,zeta,Z] =")[:3]
+    assert_allclose(point, [2.175, 0.0, 0.45 * np.sqrt(3) / 2], atol=1e-6)
+    (distance,) = _numbers_in(str(error.value), "boundary =")
+    assert_allclose(distance, 1.43, rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "D, r_min", [(0.9, 0.49999), (1.0, 0.499999), (1.1, 0.4999), (0.8, 0.49999999)]
+)
+def test_entry_search_on_a_line_grazing_the_plasma(circular_field, D, r_min):
+    """A line from an antenna D from the axis that passes r_min from the axis,
+    just inside the boundary at 0.5 m, enters the plasma at the exact
+    crossing, which can lie between the 1 cm samples of the search (for
+    D = 1.0 m, r_min = 0.499999 m, the search said the line does not
+    intersect the plasma)"""
+    entry = find_plasma_entry_position(
+        -np.degrees(np.arcsin(r_min / D)),
+        0.0,
+        np.array([1.5 + D, 0.0, 0.0]),
+        "vacuum_analytic",
+        circular_field,
+        1.0,
+    )
+    # Along the line, the distance from the antenna to the closest approach
+    # is sqrt(D^2 - r_min^2), and the crossing is sqrt(0.5^2 - r_min^2)
+    # before it
+    distance = np.sqrt(D**2 - r_min**2) - np.sqrt(0.5**2 - r_min**2)
+    direction = np.array([-np.sqrt(D**2 - r_min**2), r_min]) / D
+    R, Z = np.array([1.5 + D, 0.0]) + distance * direction
+    assert_allclose(entry, [R, 0.0, Z], atol=1e-6)
+
+
+@pytest.mark.parametrize("poloidal_deg", [0.0, -30.0])
+@pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])
+def test_entry_search_from_the_boundary(circular_field, poloidal_deg, toroidal_deg):
+    """An antenna exactly on `poloidal_flux_enter` (R = 2.0 m, flux 1) enters
+    the plasma where it is when it points into it (toroidal 0), and misses it
+    when it points away (toroidal 180)"""
+    args = (
+        poloidal_deg,
+        toroidal_deg,
+        np.array([2.0, 0.0, 0.0]),
+        "vacuum_analytic",
+        circular_field,
+        1.0,
+    )
+    if toroidal_deg == 0.0:
+        assert_allclose(find_plasma_entry_position(*args), [2.0, 0.0, 0.0], atol=1e-12)
+    else:
+        with pytest.raises(RuntimeError, match="does not intersect the plasma"):
+            find_plasma_entry_position(*args)
+
+
+@pytest.mark.parametrize("toroidal_deg", [0.0, 180.0])
+def test_entry_search_from_inside_the_plasma(circular_field, toroidal_deg):
+    """An antenna at R = 1.9 m (flux 0.64) is inside the plasma, whichever
+    way it points: the search says so"""
+    with pytest.raises(RuntimeError, match="starts inside the plasma"):
+        find_plasma_entry_position(
+            0.0,
+            toroidal_deg,
+            np.array([1.9, 0.0, 0.0]),
+            "vacuum_analytic",
+            circular_field,
+            1.0,
+        )
+
+
+def test_entry_search_entering_the_grid_inside_the_plasma(slab_on_a_grid):
+    """From X = 0.01 m, outside the slab's grid, along +X, the line enters the
+    grid at X = 0.02 m, where the flux is 0.143, inside the plasma"""
+    with pytest.raises(RuntimeError, match="starts inside the plasma"):
+        find_plasma_entry_position(
+            0.0,
+            180.0,
+            np.array([0.01, 0.0, 0.0]),
+            "vacuum_analytic",
+            slab_on_a_grid,
+            1.0,
+        )
+
+
+def test_entry_search_missing_at_the_far_edge_of_the_grid(slab_on_a_grid):
+    """From X = 0.6 m along -X, with `poloidal_flux_enter` = 0.1, the flux is
+    smallest (0.143) where the line leaves the grid at X = 0.02 m: the
+    closest point is there, not NaN"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma") as error:
+        find_plasma_entry_position(
+            0.0,
+            0.0,
+            np.array([0.6, 0.0, 0.0]),
+            "vacuum_analytic",
+            slab_on_a_grid,
+            0.1,
+        )
+    point = _numbers_in(str(error.value), "[X,Y,Z] =")[:3]
+    assert_allclose(point, [0.02, 0.0, 0.0], atol=1e-5)
+    (distance,) = _numbers_in(str(error.value), "boundary =")
+    assert_allclose(distance, 0.02 / L - 0.1, atol=1e-4)
+
+
+def test_entry_search_still_finds_the_entry(circular_field):
+    """The same antenna, pointed at the axis, enters at R = 2.0 m"""
+    entry = find_plasma_entry_position(
+        0.0, 0.0, np.array([2.4, 0.0, 0.0]), "vacuum_analytic", circular_field, 1.0
+    )
+    assert_allclose(entry, [2.0, 0.0, 0.0], atol=1e-9)
+
+
+def test_entry_search_on_a_slab_from_inside_its_grid(slab_on_a_grid):
+    """In the slab, an antenna at X = 0.3 m (flux 2.14) inside the grid,
+    pointed along +X, sees the flux rise from the antenna"""
+    with pytest.raises(RuntimeError, match="does not intersect the plasma"):
+        find_plasma_entry_position(
+            0.0,
+            180.0,
+            np.array([0.3, 0.0, 0.0]),
+            "vacuum_analytic",
+            slab_on_a_grid,
+            1.0,
+        )
