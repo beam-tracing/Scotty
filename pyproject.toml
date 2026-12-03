@@ -18,10 +18,14 @@ dependencies = [
     # NumPy 2 needs these versions or newer
     "scipy>=1.13",
     "matplotlib>=3.8",
+    "contourpy>=1.0.1",  # already a dependency of matplotlib; scotty.gfile uses it directly
     "xarray>=2024.10.0",
     "h5netcdf[h5py]",  # recent h5netcdf makes h5py (the backend Scotty uses) an optional extra
 ]
 dynamic = ["version"]
+
+[project.scripts]
+scotty-gfile = "scotty.gfile:main"
 
 [project.optional-dependencies]
 tests = [

@@ -1,6 +1,20 @@
 Release notes
 =============
 
+Unreleased
+----------
+
+New features
+~~~~~~~~~~~~
+
+- `scotty.gfile` reads a G-EQDSK file (a gfile) and writes Scotty's
+  magnetic input from it: a TORBEAM topfile (``find_B_method="torbeam"``),
+  optionally resampled onto a grid TORBEAM can read, or the OMFIT-style JSON
+  (``find_B_method="omfit"``). It can also remap a density file from
+  :math:`\rho_{tor}` onto :math:`\sqrt{\psi_N}` with the gfile's ``qpsi``.
+  The command ``scotty-gfile`` runs it. By default the poloidal field's sign
+  follows Ampère's law from the gfile's current; ``bpol_sign="efitfield"``
+  gives the sign of `scotty.geometry.EFITField` instead (#209).
 Unreleased (4.0.x)
 ------------------
 
