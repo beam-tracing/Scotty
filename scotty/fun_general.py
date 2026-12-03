@@ -1161,13 +1161,16 @@ def find_H_Cardano_formula(
 #: matter
 PRINCIPAL_AXES_GAP_TOLERANCE = 1e-4
 #: Two eigenvalues further apart than this (relatively) would visibly change
-#: if exchanged: only there is their order decided, and a poorly resolved
-#: point reported. Closer, as in a nearly circular beam, noise can set the axes
+#: if exchanged: only there is their order decided. Closer, as in a nearly
+#: circular beam, noise can set the axes, and a poorly resolved point is
+#: reported only on a step from or to a point where they are further apart
 PRINCIPAL_AXES_GAP_MATTERS = 1e-2
 #: Axes that turn by more than this between consecutive points (in degrees)
 #: are poorly resolved: increase ``len_tau``. (A turn of 34° between output
 #: points happens at the default ``len_tau`` where the curvatures nearly cross
-#: just past the cut-off of ``DBS_synthetic``)
+#: just past the cut-off of ``DBS_synthetic``). Checked on steps where the
+#: eigenvalues differ by more than ``PRINCIPAL_AXES_GAP_MATTERS`` at both ends
+#: or at one end only
 PRINCIPAL_AXES_MAX_TURN = 40.0
 #: Two eigenvalues are taken to cross (to exchange their order) only where
 #: the matrix, in the axes of the last point where the order was decided, has
@@ -1233,9 +1236,14 @@ def follow_principal_axes(
         Relative difference below which two eigenvalues are taken as equal
     max_turn : float
         In degrees: points where the axes turn by more than this from the
-        previous one, where both differ by more than 1%, are marked as poorly
-        resolved. The order is kept there, as at an avoided crossing, unless
-        the coupling shows a true crossing
+        previous one are marked as poorly resolved, where both differ by more
+        than 1%, or where one does and the other is inside the 1% band (but
+        not equal to within ``gap_tolerance``). Outside the band, the order is
+        kept there, as at an avoided crossing, unless the coupling shows a
+        true crossing; inside it, each eigenvalue follows on from the point
+        before, as above. A step from one point inside the band to another
+        isn't checked: noise can set the axes there. It can also turn the axes
+        of a point inside the band beside one outside it, which is then marked
     crossing_coupling : float
         The eigenvalues are taken to cross only where the off-diagonal element
         in the axes of the last point where the order was decided is below
@@ -1270,6 +1278,28 @@ def follow_principal_axes(
         return eigvals, eigvecs, poorly_resolved, defined
 
     cos_max_turn = np.cos(np.radians(max_turn))
+    # The sorted eigenvalues and axes, as from eigh, before any are reordered
+    sorted_eigvals = eigvals.copy()
+    sorted_eigvecs = eigvecs.copy()
+
+    def decide(reference, reversed_order, i):
+        """Whether point i is labelled in descending order, if its order is
+        decided against the reference axes, and the cosine of the turn of the
+        axes since the reference, so labelled"""
+        overlap = reference.T @ sorted_eigvecs[i]  # (before, now)
+        # The cosines of the turn of the axes since the reference, if
+        # labelled in ascending order here, and if in descending order
+        cos_ascending = 0.5 * (abs(overlap[0, 0]) + abs(overlap[1, 1]))
+        cos_descending = 0.5 * (abs(overlap[0, 1]) + abs(overlap[1, 0]))
+        cos_kept, cos_exchanged = (
+            (cos_descending, cos_ascending)
+            if reversed_order
+            else (cos_ascending, cos_descending)
+        )
+        # The off-diagonal element of the matrix in the reference axes
+        coupling = abs(np.sum(overlap[0] * overlap[1] * sorted_eigvals[i])) / size[i]
+        crossed = cos_exchanged > cos_kept and coupling < crossing_coupling
+        return reversed_order != crossed, (cos_exchanged if crossed else cos_kept)
 
     # The labels are set where the eigenvalues differ most (for curvatures of
     # opposite signs, the first such point): the smaller first, as from eigh
@@ -1280,30 +1310,40 @@ def follow_principal_axes(
         reference = eigvecs[anchor].copy()
         previous = reference
         reversed_order = False  # whether the labels are in descending order
-        reference_is_previous = True
         stop = n_points if step == 1 else -1
         for i in range(anchor + step, stop, step):
+            before = i - step
             if matters[i]:
-                overlap = reference.T @ eigvecs[i]  # (before, now)
-                # The cosines of the turn of the axes since the reference, if
-                # labelled in ascending order here, and if in descending order
-                cos_ascending = 0.5 * (abs(overlap[0, 0]) + abs(overlap[1, 1]))
-                cos_descending = 0.5 * (abs(overlap[0, 1]) + abs(overlap[1, 0]))
-                cos_kept, cos_exchanged = (
-                    (cos_descending, cos_ascending)
-                    if reversed_order
-                    else (cos_ascending, cos_descending)
-                )
-                # The off-diagonal element of the matrix in the reference axes
-                coupling = abs(np.sum(overlap[0] * overlap[1] * eigvals[i])) / size[i]
-                crossed = cos_exchanged > cos_kept and coupling < crossing_coupling
-                descending = reversed_order != crossed
-                cos_turn = cos_exchanged if crossed else cos_kept
+                descending, cos_turn = decide(reference, reversed_order, i)
                 # Only a turn between consecutive points says they are too far
                 # apart; after a nearly circular stretch, the axes may have
                 # turned by anything
-                if reference_is_previous and cos_turn < cos_max_turn:
+                if matters[before] and cos_turn < cos_max_turn:
                     poorly_resolved[i] = True
+                elif not matters[before] and defined[before]:
+                    # Out of the 1% band in one step: the turn from the point
+                    # before, labelled as if its order were decided against
+                    # the same reference (its own labels may follow noise, so
+                    # that they can differ from this point's though the axes
+                    # haven't turned). At an avoided crossing not resolved by
+                    # the output points this can be 80°. After a slow turn
+                    # inside the band, that reference can itself be too old to
+                    # label the point before, so the turn must also be too
+                    # large with the point before as the reference. (A large
+                    # turn is missed if the axes had already turned by almost
+                    # exactly 90° inside the band)
+                    descending_before, _ = decide(reference, reversed_order, before)
+                    axes_before = sorted_eigvecs[before]
+                    if descending_before:
+                        axes_before = axes_before[:, ::-1]
+                    axes_now = sorted_eigvecs[i]
+                    if descending:
+                        axes_now = axes_now[:, ::-1]
+                    overlap = axes_before.T @ axes_now
+                    cos_old = 0.5 * (abs(overlap[0, 0]) + abs(overlap[1, 1]))
+                    _, cos_direct = decide(sorted_eigvecs[before], False, i)
+                    if max(cos_old, cos_direct) < cos_max_turn:
+                        poorly_resolved[i] = True
             else:
                 # Nearly equal eigenvalues: whichever follows on from the
                 # previous point
@@ -1311,6 +1351,12 @@ def follow_principal_axes(
                 descending = abs(overlap[0, 1]) + abs(overlap[1, 0]) > abs(
                     overlap[0, 0]
                 ) + abs(overlap[1, 1])
+                if matters[before] and defined[i]:
+                    # Into the 1% band in one step: the turn from the point
+                    # before (the reference), with this point labelled as if
+                    # its order were decided
+                    if decide(reference, reversed_order, i)[1] < cos_max_turn:
+                        poorly_resolved[i] = True
             if descending:
                 eigvals[i] = eigvals[i, ::-1]
                 eigvecs[i] = eigvecs[i][:, ::-1]
@@ -1319,7 +1365,6 @@ def follow_principal_axes(
             eigvecs[i] *= np.where(signs == 0, 1.0, signs)
             if defined[i]:
                 previous = eigvecs[i].copy()
-            reference_is_previous = bool(matters[i])
             if matters[i]:
                 reversed_order = descending
                 reference = previous
