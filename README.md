@@ -11,7 +11,7 @@ strong it is: the filter functions of the beam model of DBS
 Status
 ------
 
-- **v4 is the stable version.** The latest release is 4.0.0, on the `master`
+- **v4 is the stable version.** The latest release is 4.0.1, on the `master`
   branch. It has the beam model of v3, with cylindrical (R, ζ, Z) or Cartesian
   (X, Y, Z) coordinates (`geometry="cylindrical"` or `"cartesian"`), and it
   gives its outputs in both. It has been checked against v3 on the test suite
@@ -24,7 +24,7 @@ Status
 
 Check which version you have with `scotty.__version__`. An install from
 `master` after a release gives a development version such as
-`4.0.1.dev5+g1234abc` (from `setuptools_scm`).
+`4.0.2.dev5+g1234abc` (from `setuptools_scm`).
 
 
 Install
