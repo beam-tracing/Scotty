@@ -132,8 +132,7 @@ def test_duplicated_outputs_removed(tmp_path, name):
 
 
 # beam-tracing/Scotty#185. The old mode selection logged these on every run that
-# starts at zero density. `beam_me_up` clears the root logger's handlers
-# (caplog's too), so the warnings are read from the run's log file
+# starts at zero density. The warnings are read from the run's log file
 OLD_MODE_WARNINGS = ("unable to determine which mode indices", "Selecting min(H)")
 
 

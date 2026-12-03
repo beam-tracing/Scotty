@@ -33,7 +33,7 @@ from scotty.profile_fit import QuadraticFit, TanhFit, PolynomialFit, ProfileFit
 from typing import Callable, Dict, NamedTuple, Optional, Any, Literal
 from scotty.typing import PathLike
 
-log = logging.getLogger()
+log = logging.getLogger(__name__)
 
 ##################################################
 #
@@ -188,6 +188,19 @@ def launch_beam_DBS_NSTX_MAST_horn_and_lens(launch_freq_GHz):
     wavenumber_K0 = freq_GHz_to_wavenumber(launch_freq_GHz)
 
     horn_width, horn_curvature = myHorn.output_beam(launch_freq_GHz)
+    if np.ndim(horn_width) > 0 or np.ndim(horn_curvature) > 0:
+        # The Q band horn is asymmetric: it gives a width and a curvature for
+        # each of the E and H planes, which the circular Psi below can't take
+        raise NotImplementedError(
+            f"The launch beam of 'DBS_NSTX_MAST' at {launch_freq_GHz} GHz comes "
+            f"from the {name} horn, which is asymmetric: it has a width and a "
+            "curvature for each of the E and H planes. Scotty's launch beam has "
+            "one width and one curvature, so this horn is not supported yet "
+            "(elliptical and astigmatic launch beams: beam-tracing/Scotty#192). "
+            'Use `method="data"` (the default of `beam_settings`) at this '
+            'frequency; `method="horn_and_lens"` works above 52.5 GHz (the V band '
+            "horn)"
+        )
 
     Psi_w_horn_cartersian = np.array(
         [

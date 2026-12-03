@@ -21,7 +21,7 @@ from scotty.torbeam import Torbeam
 from scotty.typing import ArrayLike, FloatArray, PathLike
 from typing import cast, Callable, Literal, Optional, Tuple, Union, List
 
-log = logging.getLogger()
+log = logging.getLogger(__name__)
 
 ##################################################
 #
@@ -646,6 +646,26 @@ class EFITField(InterpolatedField_Cylindrical):
     and the time are their arguments, rather than ``magnetic_data_path``,
     ``shot`` and ``equil_time``. For a field interpolated from saved grids
     of B, see `InterpolatedField_Cylindrical.from_npz`
+
+    The poloidal field is taken as :math:`\mathbf{B}_p = \nabla \psi \times
+    \nabla \zeta` in the right-handed :math:`(R, \zeta, Z)`, with
+    :math:`\psi` the flux not normalised, so :math:`B_R = -\frac{1}{R}
+    \frac{\partial \psi}{\partial Z}` and :math:`B_Z = \frac{1}{R}
+    \frac{\partial \psi}{\partial R}`.
+    This is :math:`\sigma_{Bp} = -1`, as in COCOS 3. Here :math:`\zeta`
+    increases anticlockwise seen from above (:math:`X = R \cos\zeta`,
+    :math:`Y = R \sin\zeta`), and :math:`\psi` is in Wb/rad (the flux divided
+    by :math:`2\pi`; divide a flux in Wb, as in COCOS 11 to 18, by
+    :math:`2\pi` first). So :math:`\psi` must fall outward
+    (``psi_unnorm_boundary < psi_unnorm_axis``) when the plasma current is
+    along :math:`+\zeta`, and rise outward when it is along :math:`-\zeta`.
+    A G-EQDSK file in COCOS 1 has :math:`\psi` rising outward for a current along
+    :math:`+\zeta`; with such a file, :math:`B_R` and :math:`B_Z` come out
+    reversed unless ``psi_unnorm_axis`` and ``psi_unnorm_boundary`` are given
+    swapped, with ``psi_norm_2D`` left as it is (0 on the axis, 1 on the
+    boundary). To check a file, compare the sign of :math:`B_Z` at the
+    outboard midplane with the direction of the current: it is negative for a
+    current along :math:`+\zeta` (#209)
 
     Parameters
     ----------

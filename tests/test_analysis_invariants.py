@@ -117,9 +117,8 @@ def test_Psi_g_relation_holds(steered_run):
 
 def test_Psi_g_check_warns_for_piecewise_linear_density(tmp_path):
     """With the density given as a piecewise-linear table, H has kinks and Psi
-    drifts off the beam (about 0.5 relative at most points). `beam_me_up` clears
-    the root logger's handlers, caplog's among them, so the warning is read from
-    the run's log file"""
+    drifts off the beam (about 0.5 relative at most points). The warning is read
+    from the run's log file"""
     kwargs_dict = get_parameters_for_Scotty("DBS_synthetic")
     smooth = kwargs_dict["density_fit_method"]
     psi_table = np.linspace(0.0, 1.0, 12)
@@ -142,7 +141,7 @@ def test_check_Psi_g_output_tolerates_a_few_points(caplog):
     residual = np.full(100, 1e-4)
     residual[[0, 50, 99]] = 0.8
     residual[10] = np.nan
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         check_Psi_g_output(residual, residual)
     assert caplog.text == ""
 
@@ -150,11 +149,11 @@ def test_check_Psi_g_output_tolerates_a_few_points(caplog):
 def test_check_Psi_g_output_warns_for_either_part(caplog):
     small, large = np.full(100, 1e-4), np.full(100, 1e-4)
     large[:20] = 0.3
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         check_Psi_g_output(small, large)
     assert "at 20% of the points" in caplog.text
     caplog.clear()
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         check_Psi_g_output(large, small)
     assert "at 20% of the points" in caplog.text
 
@@ -187,7 +186,7 @@ def test_dispersion_drift_is_step_error(tmp_path):
 
 def test_mode_index_Cardano_consistent(caplog):
     abs_H = np.array([np.ones(10), np.zeros(10), np.ones(10)])
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         assert find_mode_index_Cardano(abs_H) == 1
     assert caplog.text == ""
 
@@ -197,7 +196,7 @@ def test_mode_index_Cardano_some_points_near_another_root(caplog):
     the other one, from step error, don't stop the run or change the root"""
     abs_H = np.array([np.ones(100), np.full(100, 1e-4), np.full(100, 0.1)])
     abs_H[2, -10:] = 1e-5
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         assert find_mode_index_Cardano(abs_H) == 1
     assert "10 of 100 points" in caplog.text
     assert "up to 1.00e-04" in caplog.text
@@ -223,7 +222,7 @@ def test_mode_index_Cardano_warns_if_the_ray_moves_to_another_root(caplog):
             [0.9, 0.9, 0.9, 0.9, 1e-4, 1e-4],
         ]
     )
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.WARNING, logger="scotty"):
         assert find_mode_index_Cardano(abs_H) == 1
     assert "2 of 6 points" in caplog.text
     assert "up to 9.00e-01" in caplog.text

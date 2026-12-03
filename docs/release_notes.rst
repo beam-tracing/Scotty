@@ -15,6 +15,48 @@ New features
   The command ``scotty-gfile`` runs it. By default the poloidal field's sign
   follows Ampère's law from the gfile's current; ``bpol_sign="efitfield"``
   gives the sign of `scotty.geometry.EFITField` instead (#209).
+Unreleased (4.0.x)
+------------------
+
+Bug fixes
+~~~~~~~~~
+
+- `beam_me_up() <scotty.beam_me_up.beam_me_up>` takes ``launch_position``
+  as a list or tuple as well as an array; a list gave an ``AttributeError``
+  (#205).
+- A run no longer removes the logging handlers that the user, a notebook or
+  pytest put on the root logger: it removes only the handlers that an
+  earlier run added (#205).
+- Scotty logs to its own ``"scotty"`` logger rather than the root logger: a
+  run attaches its console and file handlers, and sets its level, there, and
+  leaves the root logger's handlers and level alone. ``geometry`` and
+  ``init_bruv``, which logged to the root logger, now log as
+  ``scotty.geometry`` and ``scotty.init_bruv``. Messages from other
+  libraries, or logged by a user's script to the root logger, no longer go
+  to Scotty's console output or log file. Scotty's messages still propagate
+  to the root logger, so a handler the user put there receives them too,
+  whatever the root logger's level; set
+  ``logging.getLogger("scotty").propagate = False`` to stop that (#205).
+- `scotty.antenna.lenses.Thick_Lens` no longer prints three debugging lines
+  on every call (#205).
+- `scotty.init_bruv.launch_beam_DBS_NSTX_MAST_horn_and_lens` (``method="horn_and_lens"``
+  of ``"DBS_NSTX_MAST"``) at or below 52.5 GHz raises a `NotImplementedError`
+  saying that the asymmetric Q band horn isn't supported yet (#192), rather
+  than a `TypeError` (#205).
+- A launch with ``launch_flag="vacuum_numerical"`` from an antenna where the
+  field is not finite, such as outside the grid of an
+  `scotty.geometry.InterpolatedField_Cartesian`, raises a `ValueError` saying
+  so, rather than an ``AttributeError`` about ``None`` (#205).
+- `scotty.plotting.plot_3d_flux_surfaces` takes None limits (the field's own
+  grid) without crashing; the plot's axes span the grid it drew, and its
+  title is "Flux surfaces", not "Testing" (#205).
+
+Documentation
+~~~~~~~~~~~~~
+
+- `scotty.geometry.EFITField` says which sign of the poloidal flux it
+  assumes for the direction of the poloidal field, and what to do with a
+  G-EQDSK file whose flux rises outward (#209).
 
 v4.0.0
 ------
@@ -444,7 +486,8 @@ v4.0.0.dev0
 Scotty v4 is a rewrite of v3. It is a development version: its interface and
 outputs may still change, and some of v3's features have not been ported. v3
 (latest release 3.2.0) is the stable line; use it for published work, or
-anything you need to reproduce later.
+anything you need to reproduce later. (That was the status at 4.0.0.dev0;
+since 4.0.0, v4 is the stable version.)
 
 Output layout
 ~~~~~~~~~~~~~

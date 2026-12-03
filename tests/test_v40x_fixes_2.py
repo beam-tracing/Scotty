@@ -1,0 +1,161 @@
+"""Tests for more small fixes after 4.0.0, from issue #205: the Q band horn of
+``"DBS_NSTX_MAST"`` (B18), a numerical vacuum launch from outside the field's
+grid (B13), `plot_3d_flux_surfaces` with the field's own grid, and the flux
+along a straight line that crosses the field's grid"""
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from numpy.testing import assert_allclose
+from scipy import constants
+
+import scotty.plotting
+from scotty.beam_me_up import beam_me_up
+from scotty.fun_general import poloidal_flux_along_ray_line, ray_line
+from scotty.geometry import CircularFluxSurfaceField, InterpolatedField_Cartesian
+from scotty.init_bruv import launch_beam_DBS_NSTX_MAST_horn_and_lens
+
+# A slab on a Cartesian grid: B along Y, poloidal flux X / L, defined (not
+# NaN) only for 0.02 <= X <= 0.5 m
+FREQ_GHZ = 55.0
+L = 0.14
+N_CUTOFF_19 = (
+    constants.epsilon_0
+    * constants.m_e
+    * (2 * np.pi * FREQ_GHZ * 1e9) ** 2
+    / constants.e**2
+    / 1e19
+)
+X_GRID = np.linspace(0.02, 0.5, 25)
+Y_GRID = np.linspace(-1.0, 1.0, 21)
+Z_GRID = np.linspace(-1.0, 1.0, 21)
+
+
+@pytest.fixture(scope="module")
+def slab_on_a_grid():
+    XX, _, _ = np.meshgrid(X_GRID, Y_GRID, Z_GRID, indexing="ij")
+    zero = np.zeros_like(XX)
+    return InterpolatedField_Cartesian(
+        X_GRID, Y_GRID, Z_GRID, zero, zero + 1.0, zero, XX / L, interp_order="cubic"
+    )
+
+
+# ------------------------------------------ B18: the Q band horn of MAST
+
+
+def test_q_band_horn_and_lens_is_not_implemented():
+    """The Q band horn (up to 52.5 GHz) is asymmetric and returns a width and a
+    curvature for each plane; multiplying the list gave a TypeError"""
+    for freq_GHz in (40.0, 52.5):
+        with pytest.raises(NotImplementedError, match="#192"):
+            launch_beam_DBS_NSTX_MAST_horn_and_lens(freq_GHz)
+    # the V band horn is symmetric and still works
+    for freq_GHz in (52.6, 60.0):
+        width, curvature = launch_beam_DBS_NSTX_MAST_horn_and_lens(freq_GHz)
+        assert np.isfinite(width) and np.isfinite(curvature)
+
+
+# ------------------------- B13: numerical vacuum launch outside the grid
+
+
+def _launch_slab(field, X_launch, tmp_path):
+    Y_launch = 0.2
+    return beam_me_up(
+        geometry="cartesian",
+        launch_freq_GHz=FREQ_GHZ,
+        mode_flag=1,
+        launch_beam_width=0.03,
+        launch_beam_curvature=-2.0,
+        launch_flag="vacuum_numerical",
+        Psi_BC_flag=None,
+        find_B_method=field,
+        density_fit_method=lambda psi: N_CUTOFF_19
+        * np.where(np.asarray(psi) < 1, 2.0 * (1 - np.asarray(psi)), 0.0),
+        poloidal_flux_enter=1.0,
+        len_tau=50,
+        output_path=f"{tmp_path}/",
+        figure_flag=False,
+        launch_position=np.array([X_launch, Y_launch, 0.0]),
+        poloidal_launch_angle_Torbeam=10.0,
+        toroidal_launch_angle_Torbeam=-np.rad2deg(np.arctan2(Y_launch, X_launch)),
+        delta_X=-1e-4,
+        delta_Y=1e-4,
+        delta_Z=1e-4,
+        console_log_level="ERROR",
+    )
+
+
+def test_numerical_vacuum_launch_from_outside_the_grid_says_so(
+    slab_on_a_grid, tmp_path
+):
+    """The field is NaN at an antenna outside the grid, so no mode was found
+    there and `_O_mode_flag` raised `AttributeError: 'NoneType' object has no
+    attribute 'items'`"""
+    with pytest.raises(ValueError, match="are not finite at `launch_position`"):
+        _launch_slab(slab_on_a_grid, 0.7, tmp_path)
+
+
+def test_numerical_vacuum_launch_from_inside_the_grid_runs(slab_on_a_grid, tmp_path):
+    """The check leaves a valid launch alone: the antenna inside the grid, in
+    vacuum (psi > 1 there, so the density is zero)"""
+    _launch_slab(slab_on_a_grid, 0.45, tmp_path)
+
+
+# ------------------------------ plot_3d_flux_surfaces on the field's grid
+
+
+class FakeFigure:
+    def __init__(self):
+        self.traces = []
+        self.layout = {}
+
+    def add_trace(self, trace):
+        self.traces.append(trace)
+
+    def update_layout(self, **kwargs):
+        self.layout.update(kwargs)
+
+
+def test_plot_3d_flux_surfaces_on_the_fields_own_grid(monkeypatch):
+    """With None limits it took the field's grid, then crashed on `None[:2]`
+    when it set the axis ranges. plotly is stubbed out"""
+    monkeypatch.setattr(scotty.plotting, "pgo", SimpleNamespace(Isosurface=dict))
+    field = CircularFluxSurfaceField(
+        B_T_axis=1.0, R_axis=1.5, minor_radius_a=0.5, B_p_a=0.1
+    )
+    fig = scotty.plotting.plot_3d_flux_surfaces(
+        field, xlims=None, ylims=None, zlims=None, existing_fig=FakeFigure()
+    )
+    scene = fig.layout["scene"]
+    assert scene["xaxis"]["range"] == [field.R_coord.min(), field.R_coord.max()]
+    assert scene["yaxis"]["range"] == [-0.5, 0.5]
+    assert scene["zaxis"]["range"] == [field.Z_coord.min(), field.Z_coord.max()]
+    assert fig.layout["title"] == "Flux surfaces"
+    assert fig.traces[0]["x"].size > 0
+
+
+# ------------------------ the flux along a line that crosses the grid
+
+
+def test_poloidal_flux_along_a_line_through_the_grid(slab_on_a_grid):
+    """The line runs along -X from X = 0.7 m to X = -0.3 m, so it enters the
+    grid at X = 0.5 m and leaves it at X = 0.02 m. Inside, the flux is X / L;
+    outside, before the entry and past the exit alike, every point gets the
+    first value inside, as the docstring says. No Scotty code calls it with
+    an array: the entry-point search samples the flux itself"""
+    launch = (0.7, 0.0, 0.0)
+    distances = np.linspace(0.0, 1.0, 101)
+    X, Y, Z = ray_line(*launch, distances, 0.0, 0.0)
+    assert_allclose(X, 0.7 - distances, atol=1e-12)
+    assert_allclose(Y, 0.0, atol=1e-12)
+    assert_allclose(Z, 0.0, atol=1e-12)
+
+    flux = poloidal_flux_along_ray_line(
+        *launch, distances, 0.0, 0.0, slab_on_a_grid.polflux
+    )
+    inside = (X >= X_GRID[0]) & (X <= X_GRID[-1])
+    assert inside.any() and not inside.all()
+    assert_allclose(flux[inside], X[inside] / L, rtol=1e-6)
+    first_inside = X[inside][0] / L
+    assert_allclose(flux[~inside], first_inside, rtol=1e-6)

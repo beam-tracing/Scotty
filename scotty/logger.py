@@ -10,6 +10,14 @@ import pathlib
 import time
 from typing import Any, Callable, Optional, Tuple, Union, ParamSpec, TypeVar
 
+# Attribute set on the handlers `config_logger` adds, so that the next run
+# removes those and leaves the user's own
+_SCOTTY_HANDLER = "_scotty_handler"
+
+# The logger every Scotty module logs under (`scotty.<module>`): runs attach
+# their handlers and level here, not on the root logger
+SCOTTY_LOGGER_NAME = "scotty"
+
 _valid_log_level_dict = {
     "debug": 10,
     "info": 20,
@@ -23,7 +31,7 @@ _valid_log_level_dict = {
 def _add_log_level(levelname, levelvalue):
     levelname = levelname.lower()
     if hasattr(logging, levelname) or hasattr(logging.getLoggerClass(), levelname):
-        log = logging.getLogger()
+        log = logging.getLogger(SCOTTY_LOGGER_NAME)
         log.debug(f"{levelname} is already an existing log level. Skipping this step")
     else:
 
@@ -79,16 +87,25 @@ def config_logger(
     output_path: pathlib.Path,
     output_filename_suffix: str,
 ):
-    r"""Set up the root logger for a run: messages at ``console_log_level``
-    and above go to the console, and, if ``file_log_level`` is given, those at
-    that level and above go to ``output_path / f"scotty_log{output_filename_suffix}.log"``
-    (appended to). It also adds the level ``"trace"`` (5), below ``"debug"``.
-    Handlers left by an earlier run are removed."""
-    log = logging.getLogger()
+    r"""Set up the ``"scotty"`` logger for a run: messages at
+    ``console_log_level`` and above go to the console, and, if
+    ``file_log_level`` is given, those at that level and above go to
+    ``output_path / f"scotty_log{output_filename_suffix}.log"`` (appended to).
+    It also adds the level ``"trace"`` (5), below ``"debug"``.
 
-    # If there are any existing handles (from previous runs), clear them
-    if log.hasHandlers():
-        log.handlers.clear()
+    Handlers that an earlier run added are removed. The root logger is not
+    touched: its handlers and level stay as the user (or a notebook, or
+    pytest) set them. Scotty's messages still propagate to the root logger,
+    so a handler the user put there receives them too; to stop that, set
+    ``logging.getLogger("scotty").propagate = False``."""
+    log = logging.getLogger(SCOTTY_LOGGER_NAME)
+
+    # Remove only the handlers an earlier run added, which carry
+    # `_SCOTTY_HANDLER` (#205, B17)
+    ours = [h for h in log.handlers if getattr(h, _SCOTTY_HANDLER, False)]
+    for handler in ours:
+        log.removeHandler(handler)
+        handler.close()
 
     log_message_format = logging.Formatter(
         "%(levelname)8s  >  %(funcName)s()  >  %(filename)s:%(lineno)-4s  >  %(message)s"
@@ -106,6 +123,7 @@ def config_logger(
     console_handler = logging.StreamHandler()
     console_handler.setLevel(console_log_level)
     console_handler.setFormatter(log_message_format)
+    setattr(console_handler, _SCOTTY_HANDLER, True)
     log.addHandler(console_handler)
 
     # Create file handler (print logs to file)
@@ -115,10 +133,11 @@ def config_logger(
         file_handler = logging.FileHandler(log_filename, mode="a", encoding="utf-8")
         file_handler.setLevel(file_log_level)
         file_handler.setFormatter(log_message_format)
+        setattr(file_handler, _SCOTTY_HANDLER, True)
         log.addHandler(file_handler)
 
     # Setting the log level
-    if file_log_level is None:
+    if not file_log_level:
         log.setLevel(console_log_level)
     else:
         log.setLevel(min(console_log_level, file_log_level))
