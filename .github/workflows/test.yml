@@ -23,3 +23,22 @@ jobs:
     - name: Test with pytest
       run: |
         pytest -v -n auto --durations=20
+
+  pytest-jax:
+    # derivative_method="jax": the tests in test_jax_hamiltonian.py are
+    # skipped without jax, so they run here, with the jax extra installed
+    # (Python 3.12 only; jax is not pinned)
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install .[tests,jax]
+    - name: Test with pytest
+      run: |
+        pytest -v -n auto --durations=20 tests/test_jax_hamiltonian.py
