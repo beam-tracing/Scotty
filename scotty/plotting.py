@@ -439,9 +439,9 @@ def make_fig_if_None(existing_fig: Optional[pgo.Figure] = None) -> pgo.Figure:
 
 def plot_3d_flux_surfaces(
     field: Union[MagneticField_Cartesian, MagneticField_Cylindrical],
-    xlims: Tuple[float, float, float] = (0, 2.5, 101),
-    ylims: Tuple[float, float, float] = (-0.5, 0.5, 41),
-    zlims: Tuple[float, float, float] = (-1.5, 1.5, 121),
+    xlims: Optional[Tuple[float, float, float]] = (0, 2.5, 101),
+    ylims: Optional[Tuple[float, float, float]] = (-0.5, 0.5, 41),
+    zlims: Optional[Tuple[float, float, float]] = (-1.5, 1.5, 121),
     existing_fig: Optional[pgo.Figure] = None,
     use_rho: bool = False,
     show_graph: bool = False,
@@ -458,9 +458,14 @@ def plot_3d_flux_surfaces(
     ----------
     field : MagneticField_Cylindrical or MagneticField_Cartesian
         The field
-    xlims, ylims, zlims : tuple of (float, float, int)
+    xlims, ylims, zlims : tuple of (float, float, int), optional
         The grid of the flux surfaces, each ``(min, max, number of points)``,
-        in m
+        in m, in Cartesian X, Y, Z, for a cylindrical field too (whose flux is
+        then evaluated at R = sqrt(X**2 + Y**2)). None takes the field's own
+        grid: its X, Y or Z coordinates for a Cartesian field; for a
+        cylindrical one, its R coordinates for X, its Z coordinates for Z,
+        and 41 points from -0.5 to 0.5 m for Y. The axes of the plot span
+        the grid
     existing_fig : plotly.graph_objects.Figure, optional
         Add to this figure; a new figure if None
     use_rho : bool, default False
@@ -535,14 +540,14 @@ def plot_3d_flux_surfaces(
     )
 
     fig.update_layout(
-        title="Testing",
+        title="Flux surfaces",
         scene=dict(
             xaxis_title="X (m)",
             yaxis_title="Y (m)",
             zaxis_title="Z (m)",
-            xaxis=dict(range=xlims[:2]),
-            yaxis=dict(range=ylims[:2]),
-            zaxis=dict(range=zlims[:2]),
+            xaxis=dict(range=[np.min(X), np.max(X)]),
+            yaxis=dict(range=[np.min(Y), np.max(Y)]),
+            zaxis=dict(range=[np.min(Z), np.max(Z)]),
             aspectmode="data",
         ),
         width=900,
@@ -688,9 +693,9 @@ def plot_3d_beam_in_plasma(
     n_hat: FloatArray,
     b_hat: FloatArray,
     theta_resolution: int = 60,
-    xlims: Tuple[float, float, float] = (0, 2.5, 101),
-    ylims: Tuple[float, float, float] = (-0.5, 0.5, 41),
-    zlims: Tuple[float, float, float] = (-1.5, 1.5, 121),
+    xlims: Optional[Tuple[float, float, float]] = (0, 2.5, 101),
+    ylims: Optional[Tuple[float, float, float]] = (-0.5, 0.5, 41),
+    zlims: Optional[Tuple[float, float, float]] = (-1.5, 1.5, 121),
     existing_fig: Optional[pgo.Figure] = None,
     use_rho: bool = False,
     show_graph: bool = True,
