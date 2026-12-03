@@ -7,9 +7,12 @@ v4.0.1
 Bug fixes after 4.0.0, and a reader for G-EQDSK files (`scotty.gfile`), in
 December 2026. `beam_me_up() <scotty.beam_me_up.beam_me_up>` has the same
 arguments and outputs as in 4.0.0, and a run that worked in 4.0.0 gives the
-same results, with one exception: a vacuum launch from a point that is
-already inside the plasma could return a wrong entry point, and now raises an
-error (see `scotty.launch.find_plasma_entry_position` below).
+same results, with one exception: a vacuum launch whose line starts where the
+poloidal flux is already below ``poloidal_flux_enter`` could return a wrong
+entry point, and now raises an error. The line starts there if the antenna is
+inside the plasma, or if the field's grid does not reach
+``poloidal_flux_enter`` along the line (see
+`scotty.launch.find_plasma_entry_position` below).
 
 New features
 ~~~~~~~~~~~~
@@ -28,7 +31,7 @@ Bug fixes
 
 - `beam_me_up() <scotty.beam_me_up.beam_me_up>` takes ``launch_position``
   as a list or tuple as well as an array; a list gave an ``AttributeError``
-  (#205).
+  (#205). The output stores it as floats, also when it is given as integers.
 - A run no longer removes the logging handlers that the user, a notebook or
   pytest put on the root logger: it removes only the handlers that an
   earlier run added (#205).
@@ -42,6 +45,8 @@ Bug fixes
   to the root logger, so a handler the user put there receives them too,
   whatever the root logger's level; set
   ``logging.getLogger("scotty").propagate = False`` to stop that (#205).
+- ``file_log_level=""`` or ``0`` means no log file, as ``None`` does. ``""``
+  gave a ``TypeError``.
 - `scotty.antenna.lenses.Thick_Lens` no longer prints three debugging lines
   on every call (#205).
 - `scotty.init_bruv.launch_beam_DBS_NSTX_MAST_horn_and_lens` (``method="horn_and_lens"``
@@ -99,6 +104,8 @@ Documentation
 - `scotty.geometry.EFITField` says which sign of the poloidal flux it
   assumes for the direction of the poloidal field, and what to do with a
   G-EQDSK file whose flux rises outward (#209).
+- The README's "Moving from v3 to v4" lists the arguments that v4 requires
+  and v3 did not, and what `scotty.compat.from_v3_kwargs` fills in for them.
 
 v4.0.0
 ------
