@@ -52,3 +52,40 @@ def test_resonance_flags_saved_in_the_inputs(tmp_path):
             for name, value in expected.items():
                 assert str(inputs[name].values) == value
             assert "resonance_flag" not in inputs
+
+
+def test_write_output_false_writes_no_file(tmp_path):
+    """``write_output=False`` writes no file, and returns the output that is
+    otherwise written: every variable and attribute byte for byte, the
+    durations, ``output_path`` and ``date_created`` aside"""
+    import xarray as xr
+
+    kwargs = get_parameters_for_Scotty("DBS_synthetic")
+    kwargs.update(len_tau=30, console_log_level="ERROR", output_filename_suffix="_kept")
+    beam_me_up(**kwargs, output_path=tmp_path / "written")
+    kept = beam_me_up(**kwargs, output_path=tmp_path / "none", write_output=False)
+    assert list((tmp_path / "none").iterdir()) == []
+    path = tmp_path / "written" / "scotty_output_kept.h5"
+    with xr.open_datatree(path, engine="h5netcdf") as written:
+        assert written.groups == kept.groups
+        compared = 0
+        for group in written.groups:
+            x, y = written[group], kept[group]
+            attrs = [
+                {k: v for k, v in z.attrs.items() if k != "date_created"}
+                for z in (x, y)
+            ]
+            assert attrs[0] == attrs[1], group
+            assert sorted(x.variables) == sorted(y.variables), group
+            for name in x.variables:
+                if name.endswith("_duration") or name == "output_path":
+                    continue
+                u, v = x[name].values, y[name].values
+                assert u.dtype == v.dtype and u.shape == v.shape, (group, name)
+                if u.dtype.kind in "biufc":
+                    assert u.tobytes() == v.tobytes(), (group, name)
+                else:
+                    assert np.array_equal(u, v), (group, name)
+                assert x[name].attrs == y[name].attrs, (group, name)
+                compared += 1
+        assert compared > 100

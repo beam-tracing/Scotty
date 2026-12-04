@@ -38,6 +38,8 @@ New features
   The beam's last few output points, at the edge, can be off by more than the
   tolerance, as with SciPy's beam solve and sometimes by more; the docstring of
   `beam_me_up` gives the sizes.
+- ``write_output`` in `beam_me_up`: ``False`` writes no output file and only
+  returns the output, for example for scans that keep their results in memory.
 
 Changes
 ~~~~~~~
@@ -50,6 +52,11 @@ Changes
   more than 40 degrees on a step into or out of the 1 % band of nearly equal
   eigenvalues, so a run can log the warning that the axes are poorly resolved
   where 4.0.1 was silent; the labels and numbers are unchanged.
+- Output files are written by `scotty.data_io.write_output_tree`, which
+  writes the same netCDF-4 file as
+  ``DataTree.to_netcdf(engine="h5netcdf", invalid_netcdf=True)`` in about
+  three quarters of the time; it hands the tree to ``to_netcdf`` where it can't
+  write it (xarray older than 2025.9, for example).
 - The ``inputs`` group of the output gains ``derivative_method`` and
   ``solver_method``.
 
