@@ -28,7 +28,8 @@ What it converts:
   vacuum when it is True. **A script that leaves ``vacuum_propagation_flag``
   unset gets ``"vacuum_analytic"``**, not v3's default (numerical
   propagation): ``"vacuum_numerical"`` integrates through the kink in the
-  density at the plasma edge, and is not converged at v3's tolerances;
+  density at the plasma edge, and can miss the jump in Psi there (see
+  ``launch_flag`` in `scotty.beam_me_up.beam_me_up`);
 - ``Psi_BC_flag`` is passed through unchanged (v4 uses the same name and the
   same values; v3's deprecated booleans raise in v4). **If it is not given,
   ``"continuous"`` is set** for ``launch_flag="vacuum_analytic"`` (v3's

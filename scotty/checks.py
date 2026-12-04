@@ -346,10 +346,9 @@ class Parameters:
             # or the end of a spline's data: most profiles), H's second
             # derivatives hold a delta function there and Psi jumps; where
             # the density itself jumps, so does K. Finite differences see a
-            # spike and integrate it into the jump, to about the solver's
-            # tolerance, unevenly in rtol. JAX's pointwise derivatives never
-            # contain it, so Psi beyond the edge is wrong. Refused until the
-            # jump conditions are applied at the crossing
+            # spike there, which the solver can step over. JAX's pointwise
+            # derivatives never contain it, so Psi beyond the edge is wrong.
+            # Refused until the jump conditions are applied at the crossing
             raise NotImplementedError(
                 "derivative_method='jax' with launch_flag='vacuum_numerical' "
                 "is not supported: JAX derivatives miss the jump in Psi (and, "
@@ -358,11 +357,10 @@ class Parameters:
                 "the plasma entry, so Psi, the beam widths and the DBS "
                 "results beyond the entry would be wrong. Launch at the "
                 "plasma edge instead (launch_flag='vacuum_analytic' with "
-                "Psi_BC_flag='continuous' or 'discontinuous'), or keep this "
-                "launch with derivative_method='finite-difference' (the "
-                "default) at tight tolerances (rtol 1e-5 or below), which "
-                "captures the jump only to about the solver's tolerance, and "
-                "unevenly in rtol, so check that the results have converged"
+                "Psi_BC_flag='continuous' or 'discontinuous'). Finite "
+                "differences can miss the jump too: use this launch, with "
+                "derivative_method='finite-difference', only if the density "
+                "and its gradient are continuous all along the beam"
             )
         self.derivative_method = derivative_method
         if solver_method not in ("scipy", "diffrax"):
