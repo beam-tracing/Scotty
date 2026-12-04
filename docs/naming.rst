@@ -154,7 +154,8 @@ Doppler backscattering
      - The polarisation, ray, beam and mismatch pieces of the filter
        function. ``filterfun_all`` is their product
    * - ``int_<name>_dl``
-     - The integral of ``<name>`` along the beam path length :math:`l`:
+     - The integral of ``<name>`` along the beam path length :math:`l`, over
+       the plasma only and up to where the beam leaves it:
        ``int_filterfun_all_dl``
    * - ``delta_ne_sq_<p>``
      - A model turbulence spectrum with the power law ``<p>``:

@@ -227,6 +227,8 @@ def solver_output_to_dicts(params: Parameters) -> Tuple[dict, dict]:
         "solver_status": params.solver_status,
         "solver_nfev": params.solver_nfev,
         "solver_duration": params.solver_duration,
+        "tau_leave": params.tau_leave,
+        "left_plasma": params.left_plasma,
         # ray-tracing solver output
         "q_R_output": (["tau"], params.q_output_cylindrical.T[0]),
         "q_zeta_output": (["tau"], params.q_output_cylindrical.T[1]),

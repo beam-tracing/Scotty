@@ -403,7 +403,9 @@ def ray_tracing(
     *,
     X_mode: bool,
     solver_method: str = "scipy",
-) -> Tuple[VALID_SOLVER_STATUS, int, float, FloatArray, Union[float, FloatArray]]:
+) -> Tuple[
+    VALID_SOLVER_STATUS, int, float, FloatArray, float, bool, Optional[FloatArray]
+]:
     """Propagates a ray, given an initial position `q` and wavevector `K`, using
     `scipy.integrate.solve_ivp` until any of these terminating conditions are
     encountered:
@@ -435,13 +437,17 @@ def ray_tracing(
         (a) ray leaves the LCFS (i.e. when the ray reaches `poloidal_flux` == 1.0); or
         (b) dK/dtau = 0 (i.e. a cut-off is reached).
 
-    Returns a 5-tuple: the solver's status, its number of evaluations of the
-    right-hand side, the time it took (in s), the output `tau` points, and
+    Returns, as a tuple:
 
-    - with `ray_tracing_flag`: an array of shape `(6, len(tau))`, `q0`, `q1`,
-      `q2`, `K0`, `K1`, `K2` at those points;
-    - otherwise: the `tau` where the ray stops (SciPy's beam solve then
-      integrates up to it, and diffrax's up to the last output point).
+    - the solver's status, its number of evaluations of the right-hand side, and
+      the time it took (in s);
+    - the output `tau` points;
+    - the `tau` where the ray stops (SciPy's beam solve then integrates up to
+      it, and diffrax's up to the last output point);
+    - whether it stopped where it leaves the plasma (at `poloidal_flux_enter`,
+      the LCFS or the edge of the field's grid) rather than at a resonance;
+    - with `ray_tracing_flag`, an array of shape `(6, len(tau))`, `q0`, `q1`,
+      `q2`, `K0`, `K1`, `K2` at the output points, and otherwise None.
 
     The output `tau` points are `len_tau - 1` points spaced evenly from 0
     up to (but not including) the `tau` where the ray stops, and, if the ray
@@ -670,22 +676,13 @@ def ray_tracing(
             start=0, stop=tau_terminating_event, num=len_tau - 1, endpoint=False
         )
 
-    # For ray-tracing runs, return `tau` and `result` (containing `q`, `K`).
-    # Otherwise return `tau_arr_resampled` and `tau_terminating_event` (since
-    # the beam solver calculates everything again)
-    if ray_tracing_flag:
-        return (
-            solver_status,
-            solver_nfev,
-            duration_ray_tracing,
-            tau_arr_resampled,
-            soln_interp(tau_arr_resampled),
-        )
-    else:
-        return (
-            solver_status,
-            solver_nfev,
-            duration_ray_tracing,
-            tau_arr_resampled,
-            tau_terminating_event,
-        )
+    # q and K only for a ray-tracing run: the beam solver calculates them again
+    return (
+        solver_status,
+        solver_nfev,
+        duration_ray_tracing,
+        tau_arr_resampled,
+        tau_terminating_event,
+        resonance is None,
+        soln_interp(tau_arr_resampled) if ray_tracing_flag else None,
+    )
