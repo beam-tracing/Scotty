@@ -142,7 +142,7 @@ from scotty.profile_fit import ProfileFitLike, make_fit
 from scotty.ray_solver import ray_tracing
 from scotty.typing import FloatArray, PathLike
 from scotty._commit_version import software_version as __version__
-from typing import Optional, Sequence, Tuple, Union, Literal, cast
+from typing import Optional, Sequence, Tuple, Union
 import uuid
 import xarray as xr
 
@@ -959,7 +959,15 @@ def beam_me_up(
     ##################################################
     """)
 
-    ray_tracing_result = ray_tracing(
+    (
+        ray_status,
+        ray_nfev,
+        ray_duration,
+        tau_points,
+        params.tau_leave,
+        params.left_plasma,
+        q_K_output,
+    ) = ray_tracing(
         q_initial=params.q_initial,
         K_initial=params.K_initial,
         poloidal_flux_enter=params.poloidal_flux_enter,
@@ -976,27 +984,15 @@ def beam_me_up(
         # tau_max = 1e5,
     )
 
-    if (
-        params.ray_tracing_flag
-    ):  # status, evaluations, duration, tau and the (6, N) array of q and K
-        (
-            params.solver_status,
-            params.solver_nfev,
-            params.solver_duration,
-            params.tau_output,
-            q_K_output,
-        ) = cast(
-            Tuple[Literal[1, 0, -1], int, float, FloatArray, FloatArray],
-            ray_tracing_result,
-        )
+    if q_K_output is not None:  # params.ray_tracing_flag
+        params.solver_status = ray_status
+        params.solver_nfev = ray_nfev
+        params.solver_duration = ray_duration
+        params.tau_output = tau_points
         params.q_output = q_K_output[:3].T  # (N, 3)
         params.K_output = q_K_output[3:].T  # (N, 3)
         params.Psi_3D_output_labframe = None
-    else:  # otherwise take the tau points and the tau where the ray stops, for the beam solver
-        _, _, _, tau_points, tau_terminating_event = cast(
-            Tuple[Literal[1, 0, -1], int, float, FloatArray, float], ray_tracing_result
-        )
-
+    else:  # the beam solver needs only the tau points and where the ray stops
         log.info(f"""\n
     ##################################################
     #
@@ -1019,7 +1015,7 @@ def beam_me_up(
             params.K_output,  # (N, 3)
             params.Psi_3D_output_labframe,  # (N, 3, 3)
         ) = beam_solver(
-            tau_leave=tau_terminating_event,
+            tau_leave=params.tau_leave,
             tau_points=tau_points,
             q_initial=params.q_initial,
             K_initial=params.K_initial,
