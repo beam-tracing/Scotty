@@ -4,12 +4,14 @@ Release notes
 v4.1.0 (unreleased)
 -------------------
 
-Faster runs, and exact derivatives of H as an option that is off by default.
+Faster runs, and two options that are off by default: exact derivatives of H,
+and a compiled beam solve.
 With the defaults, `beam_me_up() <scotty.beam_me_up.beam_me_up>` traces the
 same beam as 4.0.1, to within the noise of a one-ulp input change. The new
-option needs the optional ``jax`` extra
-(``pip install scotty-beam-tracing[jax]``, which installs JAX; its version is
-not pinned, and it is tested with Python 3.12 only).
+options need the optional ``jax`` extra
+(``pip install scotty-beam-tracing[jax]``), which installs JAX, whose version
+is not pinned, and, on Python 3.11 or later, diffrax 0.7. They are tested with
+Python 3.12 only.
 
 New features
 ~~~~~~~~~~~~
@@ -23,6 +25,14 @@ New features
   about the solver's tolerance). For the same reason, don't use it where the
   beam solve crosses another kink inside the plasma, which is not checked;
   the docstring of `beam_me_up` lists the set-ups.
+- ``solver_method="diffrax"`` in `beam_me_up` (with
+  ``derivative_method="jax"``) solves the beam equations with the compiled
+  solver of diffrax, `scotty.jax_beam_solver`, in place of SciPy's: the same
+  method (Dormand-Prince 5(4)) and tolerances, with a slightly different rule
+  for the step size. The ray is still solved with SciPy. It needs Python 3.11
+  or later. The last few output points, at the plasma edge, can be off by more
+  than the tolerance, as with SciPy's beam solve and sometimes by more; the
+  docstring of `beam_me_up` gives the sizes.
 
 Changes
 ~~~~~~~
@@ -35,13 +45,15 @@ Changes
   more than 40 degrees on a step into or out of the 1 % band of nearly equal
   eigenvalues, so a run can log the warning that the axes are poorly resolved
   where 4.0.1 was silent; the labels and numbers are unchanged.
-- The ``inputs`` group of the output gains ``derivative_method``.
+- The ``inputs`` group of the output gains ``derivative_method`` and
+  ``solver_method``.
 
 Packaging
 ~~~~~~~~~
 
-- The new ``jax`` extra installs JAX. The tests that need it run in their own
-  CI job, on Python 3.12 only.
+- The new ``jax`` extra installs JAX and, on Python 3.11 or later (which it
+  needs), diffrax (0.7.2 or later, below 0.8).
+  The tests that need it run in their own CI job, on Python 3.12 only.
 
 v4.0.1
 ------

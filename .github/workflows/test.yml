@@ -25,8 +25,9 @@ jobs:
         pytest -v -n auto --durations=20
 
   pytest-jax:
-    # derivative_method="jax": the tests in test_jax_hamiltonian.py are
-    # skipped without jax, so they run here, with the jax extra installed
+    # derivative_method="jax" and the diffrax beam solve: the tests in
+    # test_jax_*.py are skipped without jax or diffrax, so they run here,
+    # with the jax extra installed
     # (Python 3.12 only; jax is not pinned)
     runs-on: ubuntu-latest
     steps:
@@ -41,4 +42,4 @@ jobs:
         pip install .[tests,jax]
     - name: Test with pytest
       run: |
-        pytest -v -n auto --durations=20 tests/test_jax_hamiltonian.py
+        pytest -v -n auto --durations=20 tests/test_jax_hamiltonian.py tests/test_jax_beam_solver.py
