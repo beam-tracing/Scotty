@@ -306,14 +306,14 @@ def test_diffrax_beam_matches_scipy(tmp_path, monkeypatch, mode):
             atol=1e-12,
             mode_flag=mode,
             derivative_method="jax",
-            beam_solver_method=method,
+            solver_method=method,
             console_log_level="WARNING",
             output_path=str(tmp_path) + "/",
             output_filename_suffix=f"_{method}",
         )
         out[method] = beam_me_up(**parameters)
     assert solves == ["diffrax"]
-    assert str(out["diffrax"]["inputs"].ds["beam_solver_method"].values) == "diffrax"
+    assert str(out["diffrax"]["inputs"].ds["solver_method"].values) == "diffrax"
     a, b = (out[m]["solver"].ds for m in ("scipy", "diffrax"))
     for name, tolerance in (
         ("q_output_cartesian", 1e-8),

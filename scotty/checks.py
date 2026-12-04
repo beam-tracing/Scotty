@@ -211,7 +211,7 @@ class Parameters:
         upper_hybrid_flag: VALID_RESONANCE_FLAGS,
         auto_delta_sign: bool,
         derivative_method: str,
-        beam_solver_method: str,
+        solver_method: str,
         deltas_cylindrical: FloatArray,
         deltas_cartesian: FloatArray,
         len_tau: int,
@@ -361,16 +361,13 @@ class Parameters:
                 "unevenly in rtol, so check that the results have converged"
             )
         self.derivative_method = derivative_method
-        if beam_solver_method not in ("scipy", "diffrax"):
+        if solver_method not in ("scipy", "diffrax"):
             raise ValueError(
-                "beam_solver_method must be 'scipy' or 'diffrax', "
-                f"not {beam_solver_method!r}"
+                f"solver_method must be 'scipy' or 'diffrax', not {solver_method!r}"
             )
-        if beam_solver_method == "diffrax" and derivative_method != "jax":
-            raise ValueError(
-                "beam_solver_method='diffrax' needs derivative_method='jax'"
-            )
-        self.beam_solver_method = beam_solver_method
+        if solver_method == "diffrax" and derivative_method != "jax":
+            raise ValueError("solver_method='diffrax' needs derivative_method='jax'")
+        self.solver_method = solver_method
         self.len_tau = int(self._check_positive("len_tau", len_tau))
         self.rtol = rtol
         self.atol = atol

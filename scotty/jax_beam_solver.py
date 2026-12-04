@@ -5,7 +5,7 @@ r"""The beam solve (`scotty.beam_solver.beam_tracing`) with the ODE solver of
 SciPy's ``solve_ivp``.
 
 This is optional, and is used with ``beam_me_up(..., derivative_method="jax",
-beam_solver_method="diffrax")``. It needs the packages jax and diffrax, which
+solver_method="diffrax")``. It needs the packages jax and diffrax, which
 Scotty's extra ``jax`` installs (``pip install scotty-beam-tracing[jax]``,
 on Python 3.11 or later).
 
@@ -38,10 +38,10 @@ try:
     import diffrax
 except ImportError as error:  # pragma: no cover - exercised without diffrax
     raise ImportError(
-        "beam_solver_method='diffrax' needs the optional package diffrax, which "
+        "solver_method='diffrax' needs the optional package diffrax, which "
         "Scotty's extra 'jax' installs on Python 3.11 or later "
         "(pip install scotty-beam-tracing[jax]); "
-        "Scotty's default, beam_solver_method='scipy', does not"
+        "Scotty's default, solver_method='scipy', does not"
     ) from error
 
 # Imported before any array is made: it switches on JAX's 64-bit mode
@@ -261,7 +261,7 @@ def beam_tracing_diffrax(
     jx = getattr(hamiltonian, "_jax", None)
     if jx is None:
         raise ValueError(
-            "beam_solver_method='diffrax' needs a Hamiltonian made with "
+            "solver_method='diffrax' needs a Hamiltonian made with "
             "derivative_method='jax'"
         )
     y0 = pack_beam_parameters(

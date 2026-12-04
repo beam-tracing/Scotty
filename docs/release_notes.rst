@@ -25,7 +25,7 @@ New features
   about the solver's tolerance). For the same reason, don't use it where the
   beam solve crosses another kink inside the plasma, which is not checked;
   the docstring of `beam_me_up` lists the set-ups.
-- ``beam_solver_method="diffrax"`` in `beam_me_up` (with
+- ``solver_method="diffrax"`` in `beam_me_up` (with
   ``derivative_method="jax"``) solves the beam equations with the compiled
   solver of diffrax, `scotty.jax_beam_solver`, in place of SciPy's: the same
   method (Dormand-Prince 5(4)) and tolerances, with a slightly different rule
@@ -46,7 +46,7 @@ Changes
   eigenvalues, so a run can log the warning that the axes are poorly resolved
   where 4.0.1 was silent; the labels and numbers are unchanged.
 - The ``inputs`` group of the output gains ``derivative_method`` and
-  ``beam_solver_method``.
+  ``solver_method``.
 
 Packaging
 ~~~~~~~~~
