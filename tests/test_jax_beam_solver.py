@@ -209,6 +209,12 @@ def test_nothing_to_solve_raises(t1, ts):
         JB.integrate(_decay, None, None, _y0(), ONES, t1, ts, 1e-8, 1e-11)
 
 
+def test_beam_without_output_points_raises():
+    q, K, Psi, h = _steered_start("jax")
+    with pytest.raises(RuntimeError, match=r"no output points \(tau_leave = 1.0\)"):
+        JB.beam_tracing_diffrax(1.0, np.zeros(0), q, K, Psi, h, 1e-4, 1e-7)
+
+
 def _oscillate(t, y, args, static):
     return jnp.concatenate([y[9:], -y[:9]])
 
@@ -334,6 +340,46 @@ def test_diffrax_beam_matches_scipy(tmp_path, monkeypatch, mode):
         assert a[name].shape == b[name].shape, name
         x, y = a[name].values, b[name].values
         assert np.max(np.abs(x - y)) <= tolerance * np.max(np.abs(x)), name
+
+
+def test_diffrax_beam_ends_inside_the_plasma(monkeypatch):
+    """The beam solve ends at the last output point, inside the plasma edge, and
+    the output points stay on the dispersion relation. With an end at tau_leave
+    the last step of this beam crosses the kink in the density at the edge, and
+    the last points are off by more than rtol"""
+    integrate, solve = JB.integrate, JB.beam_tracing_diffrax
+    tau_leave, ends = [], []
+
+    def kept(**kwargs):
+        tau_leave.append(kwargs["tau_leave"])
+        return solve(**kwargs)
+
+    def ending_at(choose):
+        def solver(rhs, static, params, y0, scale, t1, ts, rtol, atol):
+            ends.append((t1, ts[-1]))
+            t1 = choose(t1)
+            return integrate(rhs, static, params, y0, scale, t1, ts, rtol, atol)
+
+        return solver
+
+    def largest_H(choose):
+        monkeypatch.setattr(JB, "integrate", ending_at(choose))
+        parameters = get_parameters_for_Scotty("DBS_synthetic")
+        parameters.update(
+            rtol=1e-3,
+            mode_flag=-1,
+            toroidal_launch_angle_Torbeam=10.0,
+            derivative_method="jax",
+            solver_method="diffrax",
+            console_log_level="WARNING",
+            write_output=False,
+        )
+        return np.max(np.abs(beam_me_up(**parameters)["beam"].ds["H_Booker"].values))
+
+    monkeypatch.setattr(JB, "beam_tracing_diffrax", kept)
+    assert largest_H(lambda t1: t1) < 1e-5
+    assert ends[0][0] == ends[0][1] < tau_leave[0]
+    assert largest_H(lambda t1: tau_leave[-1]) > 1e-3
 
 
 def test_nonfinite_output_on_success_raises(monkeypatch):
