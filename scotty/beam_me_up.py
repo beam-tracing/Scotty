@@ -169,7 +169,7 @@ def beam_me_up(
     upper_hybrid_flag: VALID_RESONANCE_FLAGS = "stop",  # at the upper hybrid layer (X-mode only): "stop" (1e-2 short of it) or "raise"
     auto_delta_sign: bool = True,  # For flipping signs to maintain forward difference
     derivative_method: str = "finite-difference",  # or "jax": exact derivatives of H (optional JAX)
-    solver_method: str = "scipy",  # or "diffrax" (with derivative_method="jax"): the compiled beam solve
+    solver_method: str = "scipy",  # or "diffrax" (with derivative_method="jax"): the compiled ray and beam solves
     delta_X: float = 1e-5,  # in m, as the other spatial steps
     delta_Y: float = 1e-5,
     delta_R: float = 1e-5,
@@ -411,28 +411,34 @@ def beam_me_up(
         wrong result as "jax". Ray-tracing runs are not affected, since the
         ray needs only first derivatives
     solver_method : {"scipy", "diffrax"}, default "scipy"
-        The ODE solver of the beam solve (q, K and Psi from the launch to
-        the ray's end): SciPy's ``solve_ivp`` (RK45), or the same method
-        (Dormand-Prince 5(4)) from the optional package diffrax, compiled
-        with H's derivatives by JAX (``derivative_method="jax"`` only;
-        installed by the extra ``jax`` on Python 3.11 or later). The ray
-        solve, which finds where the beam stops, uses SciPy with either, so
-        this does nothing with ``ray_tracing_flag=True``. The
+        The ODE solver of the ray solve (q and K from the launch until the
+        ray leaves the plasma or reaches a resonance) and of the beam solve
+        (q, K and Psi up to there): SciPy's ``solve_ivp`` (RK45), or the same
+        method (Dormand-Prince 5(4)) from the optional package diffrax,
+        compiled with H's derivatives by JAX (``derivative_method="jax"``
+        only; installed by the extra ``jax`` on Python 3.11 or later). The
         tolerances mean the same in both; the step-size rules differ
         slightly, so the two agree to within the tolerances, not to
         rounding, except on the last few output points (below). The first
         diffrax solve of a process includes a compile of a few seconds. See
-        `scotty.jax_beam_solver`. A last step that crosses the plasma edge,
-        where the density has a kink, has an error that neither solver's
-        step-size control sees, so the last few output points can be off the
-        dispersion relation by more than the tolerance. By how much depends
-        on where that step starts and how close to the edge the last output
-        point falls; diffrax can cross with a larger step. For
-        DBS_synthetic's X-mode beam steered 10 degrees toroidally,
-        ``|H_Booker|`` on the last point is 2.3e-3 with diffrax and 4.5e-4
-        with SciPy at the default rtol, 1e-4 (it is above rtol on 9 of the
-        4002 points with diffrax and on 7 with SciPy), and 3.8e-5 and 3.3e-9
-        at rtol 1e-5
+        `scotty.jax_ray_solver` and `scotty.jax_beam_solver`.
+
+        The events that stop the ray (leaving the plasma, the LCFS or the
+        grid, and the resonances) are found with SciPy's rules in both, so
+        the ray stops at the same event, at a ``tau`` that agrees to about
+        ten times ``rtol`` for smooth profiles. Where the ray leaves the plasma, diffrax's last
+        step of the ray is solved again to end on the edge.
+
+        A last step of the beam solve that crosses the plasma edge, where the
+        density has a kink, has an error that neither solver's step-size
+        control sees, so the last few output points can be off the dispersion
+        relation by more than the tolerance. By how much depends on where
+        that step starts and how close to the edge the last output point
+        falls; diffrax can cross with a larger step. For DBS_synthetic's
+        X-mode beam steered 10 degrees toroidally, ``|H_Booker|`` on the last
+        point at the default rtol, 1e-4, is 4.5e-4 with SciPy and 3.9e-4 with
+        diffrax (it is above rtol on 7 and 5 of the 4002 points). At rtol
+        1e-3 it is 1.5e-3 and 1.5e-2, and at 1e-5 3.3e-9 and 3.3e-10
     delta_X, delta_Y, delta_R, delta_Z : float, default 1e-5
         Spatial finite-difference steps, in m: ``delta_X`` and ``delta_Y`` for
         ``geometry="cartesian"``, ``delta_R`` for ``"cylindrical"``,
@@ -950,6 +956,7 @@ def beam_me_up(
         second_harmonic_flag=params.second_harmonic_flag,
         upper_hybrid_flag=params.upper_hybrid_flag,
         X_mode=X_mode,
+        solver_method=params.solver_method,
         # tau_max = 1e5,
     )
 

@@ -36,6 +36,7 @@ Submodules
    scotty.init_bruv
    scotty.jax_beam_solver
    scotty.jax_hamiltonian
+   scotty.jax_ray_solver
    scotty.launch
    scotty.logger
    scotty.plotting

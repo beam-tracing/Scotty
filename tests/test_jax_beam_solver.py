@@ -285,18 +285,25 @@ def test_needs_a_hamiltonian_with_jax_derivatives():
 
 @pytest.mark.parametrize("mode", (1, -1))
 def test_diffrax_beam_matches_scipy(tmp_path, monkeypatch, mode):
-    """A whole beam (DBS_synthetic) with the diffrax solve against SciPy's,
-    both with JAX derivatives at a tight tolerance: the same ray and beam to
-    the solvers' tolerance, the same shapes, and the method saved. The
-    diffrax solve runs when asked for, and only then"""
+    """A whole beam (DBS_synthetic) with the diffrax ray and beam solves against
+    SciPy's, both with JAX derivatives at a tight tolerance: the same output
+    points, ray and beam to the solvers' tolerance, and the method saved. Both
+    diffrax solves run when asked for, and only then"""
+    import scotty.jax_ray_solver as JR
+
     solves = []
-    solve = JB.beam_tracing_diffrax
 
-    def counted(*args, **kwargs):
-        solves.append(method)
-        return solve(*args, **kwargs)
+    def count(module, name):
+        solve = getattr(module, name)
 
-    monkeypatch.setattr(JB, "beam_tracing_diffrax", counted)
+        def counted(*args, **kwargs):
+            solves.append((method, name))
+            return solve(*args, **kwargs)
+
+        monkeypatch.setattr(module, name, counted)
+
+    count(JR, "ray_solve_diffrax")
+    count(JB, "beam_tracing_diffrax")
     out = {}
     for method in ("scipy", "diffrax"):
         parameters = get_parameters_for_Scotty("DBS_synthetic")
@@ -312,10 +319,14 @@ def test_diffrax_beam_matches_scipy(tmp_path, monkeypatch, mode):
             output_filename_suffix=f"_{method}",
         )
         out[method] = beam_me_up(**parameters)
-    assert solves == ["diffrax"]
+    assert solves == [
+        ("diffrax", "ray_solve_diffrax"),
+        ("diffrax", "beam_tracing_diffrax"),
+    ]
     assert str(out["diffrax"]["inputs"].ds["solver_method"].values) == "diffrax"
     a, b = (out[m]["solver"].ds for m in ("scipy", "diffrax"))
     for name, tolerance in (
+        ("tau", 1e-8),
         ("q_output_cartesian", 1e-8),
         ("K_output_cartesian", 1e-7),
         ("Psi_3D_output_labframe_cartesian", 1e-5),

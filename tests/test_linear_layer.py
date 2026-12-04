@@ -335,6 +335,18 @@ def run_linear_layer(a0_deg, R_y, gyro_ratio, output_path):
     )
 
 
+def test_jax_derivatives_refused_in_cartesian_geometry(tmp_path, monkeypatch):
+    """The JAX derivatives, and so the diffrax solves, are for cylindrical
+    geometry only: a Cartesian run asking for them is refused at the start,
+    with a message naming the way out, rather than failing later"""
+    monkeypatch.setitem(SOLVER, "derivative_method", "jax")
+    with pytest.raises(
+        NotImplementedError,
+        match="cylindrical' only, not 'cartesian'.*finite-difference",
+    ):
+        run_linear_layer(10.0, np.inf, 0.3, str(tmp_path) + "/")
+
+
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
     """Each case is run once, when first needed"""

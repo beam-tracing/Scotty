@@ -392,18 +392,19 @@ def _profile(static, p, psi, psi_enter):
 ##################################################
 
 
-def _H(v, p, static):
+def _H(v, p, static, profile=_profile):
     """Scotty's cold-plasma H at v = (R, zeta, Z, K_R, K_zeta, K_Z): the
     same steps as `Hamiltonian.__call__` and `scotty.fun_general`'s Booker
-    functions"""
+    functions. ``profile`` evaluates the density and the temperature, with
+    the arguments of `_profile` (`scotty.jax_ray_solver` gives its own)"""
     field_static, density_static, temperature_static = static
     R, _, Z, K_R, K_zeta, K_Z = v
     B, psi = _field_RZ(field_static, p["field"], R, Z)
-    n_e = _profile(density_static, p["density"], psi, p["psi_enter"])
+    n_e = profile(density_static, p["density"], psi, p["psi_enter"])
     m_e = constants.m_e
     if temperature_static[0] != "none":
         # `find_electron_mass`: Mazzucato's relativistic correction
-        T_e = _profile(temperature_static, p["temperature"], psi, p["psi_enter"])
+        T_e = profile(temperature_static, p["temperature"], psi, p["psi_enter"])
         m_e = (1 + T_e * 4.892 * 10 ** (-3)) * constants.m_e
     omega = p["omega"]
 
