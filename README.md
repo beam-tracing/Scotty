@@ -24,7 +24,9 @@ Status
 
 Check which version you have with `scotty.__version__`. An install from
 `master` after a release gives a development version such as
-`4.0.2.dev5+g1234abc` (from `setuptools_scm`).
+`4.0.2.dev5+g1234abc` (from `setuptools_scm`). In a git checkout it names the
+commit that runs, as `4.0.2.dev0+g1234abc56789`, with `.dirty` at the end if
+tracked files have changed since that commit.
 
 
 Install
