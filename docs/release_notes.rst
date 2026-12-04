@@ -35,9 +35,11 @@ New features
   solved again to end on the edge. The density has a kink there, so for that step
   it is continued past the edge, except for the X-mode above the upper hybrid
   layer, which that could turn back below the first harmonic.
-  The beam's last few output points, at the edge, can be off by more than the
-  tolerance, as with SciPy's beam solve and sometimes by more; the docstring of
-  `beam_me_up` gives the sizes.
+  The beam solve ends at the last output point, just inside the edge, so at the
+  default ``rtol`` its last points stay on the dispersion relation. With SciPy the
+  last step, and the last output points themselves, can be past the edge, and those
+  points off by more than the tolerance; the docstring of `beam_me_up` gives the
+  sizes, and what to expect of diffrax at a looser ``rtol``.
 - ``write_output`` in `beam_me_up`: ``False`` writes no output file and only
   returns the output, for example for scans that keep their results in memory.
 

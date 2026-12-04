@@ -434,13 +434,21 @@ def beam_me_up(
         A last step of the beam solve that crosses the plasma edge, where the
         density has a kink, has an error that neither solver's step-size
         control sees, so the last few output points can be off the dispersion
-        relation by more than the tolerance. By how much depends on where
-        that step starts and how close to the edge the last output point
-        falls; diffrax can cross with a larger step. For DBS_synthetic's
-        X-mode beam steered 10 degrees toroidally, ``|H_Booker|`` on the last
-        point at the default rtol, 1e-4, is 4.5e-4 with SciPy and 3.9e-4 with
-        diffrax (it is above rtol on 7 and 5 of the 4002 points). At rtol
-        1e-3 it is 1.5e-3 and 1.5e-2, and at 1e-5 3.3e-9 and 3.3e-10
+        relation by more than the tolerance. With SciPy, the beam solve goes on
+        to the ``tau`` where the ray stops, and the ray solve can place that
+        past the edge, and the last output points with it. With diffrax, the ray
+        solve ends on the edge, and the beam solve ends at the last output
+        point, one output spacing before. For DBS_synthetic's X-mode beam
+        steered 10 degrees toroidally, ``|H_Booker|`` on the last point at the
+        default rtol, 1e-4, is 4.5e-4 with SciPy (it is above rtol on 7 of the
+        4002 points) and 1.8e-9 with diffrax. At rtol 1e-3 it is 2.9e-3 and
+        5.0e-9.
+
+        The last points can still be off with diffrax when rtol is loose and the
+        output spacing small: the intermediate evaluations of a long last step
+        are less accurate than its end and can lie past the edge, and so can an
+        output point if the ray's end is off by more than the spacing. This was
+        seen at rtol 1e-2 and 1e-3, but not at the default rtol
     delta_X, delta_Y, delta_R, delta_Z : float, default 1e-5
         Spatial finite-difference steps, in m: ``delta_X`` and ``delta_Y`` for
         ``geometry="cartesian"``, ``delta_R`` for ``"cylindrical"``,
