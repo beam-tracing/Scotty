@@ -188,8 +188,8 @@ class Hamiltonian:
         stencils. With "jax", the derivatives of H where it has a kink (in the
         density, the temperature or the field) miss the delta function there,
         so a solve that crosses one misses the jump in Psi and is wrong beyond
-        it. This class has no check for that, so keep the points it is given
-        on one side of every kink
+        it. `beam_me_up` refuses such a run; this class has no check for
+        that, so keep the points it is given on one side of every kink
     poloidal_flux_enter : float, optional
         The poloidal flux where the ray enters the plasma, used with
         ``derivative_method="jax"`` only: within 1e-9 (relative) of it, the
