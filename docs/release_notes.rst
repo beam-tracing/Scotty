@@ -23,8 +23,8 @@ New features
   the cylindrical geometry. It is refused with
   ``launch_flag="vacuum_numerical"``: where the beam crosses the start of
   the density (a kink in most profiles), Psi jumps, and pointwise exact
-  derivatives miss the jump (finite differences capture it, but only to
-  about the solver's tolerance). For the same reason, a run whose beam crossed
+  derivatives miss the jump (finite differences can miss it too: see "Known
+  issues"). For the same reason, a run whose beam crossed
   a kink of the density inside the plasma (or of the temperature, if
   relativistic) is refused once the beam is solved; the docstring of
   `beam_me_up` lists where these kinks are.
@@ -103,6 +103,21 @@ Changes
   ``importlib.metadata.version("scotty-beam-tracing")`` still does. Importing
   Scotty from a checkout runs git twice for this, in each process that imports
   it. An installed package is as before.
+
+Known issues
+~~~~~~~~~~~~
+
+- ``launch_flag="vacuum_numerical"`` is for special cases, where the density and
+  its gradient are continuous all along the beam. Do not use it with a density
+  that starts with a slope or a jump. Psi must jump where such a density starts
+  (and K too, if the density jumps), and the solvers can step over that point
+  without noticing, at tighter ``rtol`` too. In a test of 4.0.1 with a density that
+  starts with a slope, on circular flux surfaces, this happened in 30 of 48
+  launches at the default ``rtol``. ``int_filterfun_all_dl`` was then NaN or, where
+  it is not negligible, up to 5 times too small, with a warning but no error. Use
+  ``launch_flag="vacuum_analytic"`` with ``Psi_BC_flag="continuous"`` (a slope) or
+  ``"discontinuous"`` (a jump). A kink or a jump further in can be missed with any
+  launch: smooth the profile there.
 
 Packaging
 ~~~~~~~~~
