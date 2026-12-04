@@ -36,8 +36,9 @@ starts, at every knot of a linear spline, where a spline's data start or end
 inside the plasma), its second derivatives hold a delta function that they never
 contain, so a solve that crosses the kink misses the jump in Psi there.
 `scotty.beam_me_up.beam_me_up` refuses ``launch_flag="vacuum_numerical"``,
-whose solve crosses the start of the density. Kinks inside the plasma are
-not checked for.
+whose solve crosses the start of the density, and any run whose beam crossed a
+kink of the profiles inside the plasma. A `scotty.hamiltonian.Hamiltonian` used
+directly is not checked.
 
 The jitted functions are module-level, and the field, profiles, frequency
 and mode are passed to them as arguments, not built into them, so they
