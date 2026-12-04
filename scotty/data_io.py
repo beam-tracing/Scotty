@@ -340,6 +340,159 @@ def beam_group(dt: xr.DataTree) -> xr.DataTree:
     return dt["beam"]
 
 
+def write_output_tree(dt: xr.DataTree, path) -> None:
+    """Write ``dt`` to the netCDF-4 (HDF5) file ``path``, as
+    ``dt.to_netcdf(path, engine="h5netcdf", invalid_netcdf=True)`` does, in
+    about three quarters of the time.
+
+    The encoding is xarray's own: each group goes through xarray's
+    ``H5NetCDFStore``, which adds the CF ``coordinates`` attributes (on the
+    variables and, for coordinates no variable carries, on the group), the
+    ``_FillValue`` of floats, bools as int8 with ``dtype="bool"``, and dates
+    and strings as xarray writes them. Only the writing is done here: each
+    variable is created with its data in one h5netcdf call, rather than
+    created, looked up again and filled through xarray's array writer.
+    ``tests/test_output_writer.py`` compares the two files at HDF5 level.
+
+    It hands the whole tree to ``to_netcdf`` instead, so that the file is
+    still the same, when xarray is older than 2025.9 (no
+    ``get_child_store``), and when a variable carries a backend encoding
+    that this writer doesn't honour (compression, chunks, ``contiguous``,
+    ``_FillValue=None``: any tree read back from a file) or has a dtype it
+    doesn't write. The arrays of `beam_me_up` have none of these.
+
+    If the fast writer fails in a way not foreseen here (a later xarray may
+    change the parts it uses), it logs a warning and hands over too, so that a
+    finished run's output isn't lost.
+
+    The file is written under a short temporary name in the same folder and
+    renamed to ``path`` only once it is complete, whichever of the two writes
+    it, so a failed write leaves any earlier file at ``path`` as it was. A
+    process killed outright during the write (by the operating system, say, at
+    a memory limit) leaves ``<8 hex digits>.partial`` beside ``path``; the
+    folder needs room for both files while the write is under way. An earlier
+    file's permissions are kept, and one that can't be written to is refused.
+    If ``path`` is a symbolic link, the file it points to is replaced.
+
+    Not done here, unlike ``to_netcdf``: the check for a ``/`` in variable
+    names, the conversion of ``None`` names, and writing enum dtypes. Scotty's
+    outputs have none of these.
+    """
+    import errno
+    import os
+    import shutil
+    import uuid
+
+    # as `to_netcdf` normalises a path, with links followed
+    path = os.path.realpath(os.path.expanduser(os.fspath(path)))
+    # the rename would replace a read-only file
+    if os.path.isfile(path) and not os.access(path, os.W_OK):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), path)
+    # Not `tempfile.mkstemp`: on Windows it tries again, without end, in a folder
+    # that can't be written to
+    partial = os.path.join(os.path.dirname(path), f"{uuid.uuid4().hex[:8]}.partial")
+    try:
+        handed_over = False
+        try:
+            if _has_child_stores():
+                _write_groups(dt, partial)
+            else:
+                handed_over = True
+        except _NotHandledHere:
+            handed_over = True
+        except OSError:  # the folder or the disk: `to_netcdf` would fail too
+            raise
+        except Exception as error:  # noqa: BLE001 - a finished run's output
+            log.warning(
+                "The fast writer of the output file failed "
+                f"({type(error).__name__}: {error}); writing with `to_netcdf`"
+            )
+            handed_over = True
+        if handed_over:
+            _to_netcdf(dt, partial)
+        if os.path.isfile(path):
+            shutil.copymode(path, partial)
+        os.replace(partial, path)
+    except BaseException:
+        if os.path.exists(partial):
+            os.remove(partial)
+        raise
+
+
+def _has_child_stores() -> bool:
+    """Whether xarray's ``H5NetCDFStore`` has ``get_child_store`` (2025.9 on)"""
+    from xarray.backends import H5NetCDFStore
+
+    return "get_child_store" in vars(H5NetCDFStore)
+
+
+def _to_netcdf(dt: xr.DataTree, path) -> None:
+    dt.to_netcdf(path, engine="h5netcdf", invalid_netcdf=True)
+
+
+class _NotHandledHere(Exception):
+    """A variable that `write_output_tree` leaves to ``to_netcdf``"""
+
+
+def _write_groups(dt: xr.DataTree, path) -> None:
+    """The body of `write_output_tree`: every group of ``dt`` into a new
+    file ``path``"""
+    import h5py
+    from xarray import conventions
+    from xarray.backends import H5NetCDFStore
+    from xarray.coding.strings import is_unicode_dtype
+
+    root = H5NetCDFStore.open(path, mode="w", invalid_netcdf=True)
+    try:
+        for node in dt.subtree:
+            at_root = node is dt
+            dataset = node.to_dataset(inherit=at_root)
+            store = root if at_root else root.get_child_store(node.path)
+            variables, attributes = conventions.encode_dataset_coordinates(dataset)
+            variables, attributes = store.encode(variables, attributes)
+            store.set_attributes(attributes)
+            store.set_dimensions(variables)
+            group = store.ds
+            # in xarray's order, so that the file lists its variables and
+            # attributes as `to_netcdf`'s does (netCDF4-python, ncdump and
+            # xarray's coordinate order all follow creation order). Writing
+            # the dimension coordinates first would save another tenth of
+            # the time but reorder the listing.
+            for name in variables:
+                variable = variables[name]
+                # what is left after xarray's encoders: only dtype=str (as
+                # `_nc4_dtype` allows) and where the data came from
+                extra = set(variable.encoding) - {"source", "original_shape"}
+                if variable.encoding.get("dtype") is str:
+                    extra.discard("dtype")
+                if extra:
+                    raise _NotHandledHere(f"{node.path}/{name}: {sorted(extra)}")
+                attrs = dict(variable.attrs)
+                fillvalue = attrs.pop("_FillValue", None)
+                data = np.asarray(variable.data)
+                # as xarray's `_nc4_dtype`: unicode, or object strings, or an
+                # encoding of dtype=str, become variable-length strings
+                if variable.encoding.get("dtype") is str or is_unicode_dtype(
+                    data.dtype
+                ):
+                    dtype, data = h5py.string_dtype(), data.astype(object)
+                elif data.dtype.kind in "iufcS":
+                    dtype = data.dtype
+                else:
+                    raise _NotHandledHere(f"{node.path}/{name}: {data.dtype}")
+                h5var = group.create_variable(
+                    name,
+                    dimensions=variable.dims,
+                    dtype=dtype,
+                    data=data,
+                    fillvalue=fillvalue,
+                )
+                for key, value in attrs.items():
+                    h5var.attrs[key] = value
+    finally:
+        root.close()
+
+
 def from_output_tree(dt: xr.DataTree) -> Dict[str, xr.Dataset]:
     """What `to_output_tree` was given, by name. The analysis groups are
     absent from a run made with ``analysis_flag`` or ``dbs_analysis_flag``
