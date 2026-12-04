@@ -14,6 +14,13 @@ imaginary parts, scaled by the largest). Measured 2026-12-04 against rtol 1e-6:
 at the default rtol 1e-4, loc_b 2.5e-4, loc_m 6.5e-4, Psi 4.7e-4; these are 48
 to 49 times smaller than at rtol 1e-3; steps 10 times coarser in q and 4 times
 in K move the three by 1.3e-5 to 3.2e-5.
+
+The diffrax solves (JAX derivatives, ``solver_method="diffrax"``) have their
+own bounds, on their errors rather than on the ratio of the loose to the default (the ratio measures the step
+controller, and the PI controller's loose run is the more accurate). Measured
+2026-11-30 against their own rtol 1e-6: at the default rtol, loc_b 1.5e-4,
+loc_m 5.8e-5, Psi 2.9e-4; at rtol 1e-3, 9.8e-4, 3.0e-3 and 5.7e-3; and their
+reference is within 3.6e-5 of SciPy's.
 """
 
 from scotty.beam_me_up import beam_me_up
@@ -112,3 +119,57 @@ def test_insensitive_to_finite_difference_steps(runs, name):
     loc_m and Psi by under 3e-4 (measured up to 3.2e-5), far below the solver
     error at the default rtol"""
     assert _size(runs["coarse_fd"], runs["reference"], name) < 3e-4
+
+
+DIFFRAX = dict(derivative_method="jax", solver_method="diffrax")
+
+
+@pytest.fixture(scope="module")
+def diffrax_runs(tmp_path_factory, runs):
+    pytest.importorskip("jax")
+    pytest.importorskip("diffrax")
+    result = {
+        name: _run(
+            tmp_path_factory.mktemp(f"diffrax_{name}"), rtol=rtol, atol=atol, **DIFFRAX
+        )
+        for name, (rtol, atol) in TOLERANCES.items()
+    }
+    result["scipy_reference"] = runs["reference"]
+    return result
+
+
+@pytest.mark.parametrize("name", ["loc_b", "loc_m", "Psi"])
+def test_diffrax_default_tolerance_is_converged(diffrax_runs, name):
+    """The diffrax solves at the default rtol are within 2e-3 of their own
+    reference (measured 5.8e-5 to 2.9e-4), as the SciPy solves are"""
+    assert _size(diffrax_runs["default"], diffrax_runs["reference"], name) < 2e-3
+
+
+@pytest.mark.parametrize("name", ["loc_b", "loc_m", "Psi"])
+def test_diffrax_loose_tolerance_error_bounded(diffrax_runs, name):
+    """The diffrax solves at rtol 1e-3 are within 2e-2 of their own reference
+    (measured 9.8e-4 to 5.7e-3). This catches only an error grown well above
+    the measured one; `test_diffrax_tightening_shrinks_the_error` checks that
+    the error falls with rtol"""
+    assert _size(diffrax_runs["loose"], diffrax_runs["reference"], name) < 2e-2
+
+
+@pytest.mark.parametrize("name", ["loc_b", "loc_m", "Psi"])
+def test_diffrax_tightening_shrinks_the_error(diffrax_runs, name):
+    """Tightening rtol from 1e-3 to 1e-4 shrinks the diffrax solves' error by
+    more than 2 (measured 6.5 for loc_b, 52 for loc_m, 20 for Psi). The bound
+    is weak on purpose, since the ratio measures the step controller: it only
+    fails a controller that ignores rtol"""
+    loose = _size(diffrax_runs["loose"], diffrax_runs["reference"], name)
+    default = _size(diffrax_runs["default"], diffrax_runs["reference"], name)
+    assert default < loose / 2
+
+
+@pytest.mark.parametrize("name", ["loc_b", "loc_m", "Psi"])
+def test_diffrax_reference_matches_scipy(diffrax_runs, name):
+    """Converged, the diffrax solves with JAX derivatives and the SciPy solves
+    with finite differences agree to under 3e-4 (measured 1.5e-5 to 3.6e-5),
+    the bound on the finite-difference steps' effect above"""
+    assert (
+        _size(diffrax_runs["reference"], diffrax_runs["scipy_reference"], name) < 3e-4
+    )

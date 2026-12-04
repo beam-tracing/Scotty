@@ -402,6 +402,7 @@ def ray_tracing(
     upper_hybrid_flag: VALID_RESONANCE_FLAGS = "stop",
     *,
     X_mode: bool,
+    solver_method: str = "scipy",
 ) -> Tuple[VALID_SOLVER_STATUS, int, float, FloatArray, Union[float, FloatArray]]:
     """Propagates a ray, given an initial position `q` and wavevector `K`, using
     `scipy.integrate.solve_ivp` until any of these terminating conditions are
@@ -446,6 +447,12 @@ def ray_tracing(
     up to (but not including) the `tau` where the ray stops, and, if the ray
     reached no resonance, also the `tau` of the cut-off (the minimum of
     `|K|`), so `len_tau` points in all.
+
+    `solver_method` is ``"scipy"`` (the default, `scipy.integrate.solve_ivp`)
+    or ``"diffrax"`` (`scotty.jax_ray_solver`, which needs a Hamiltonian made
+    with ``derivative_method="jax"``). diffrax finds the same events with the
+    same rules, but for ``"reach_K_min"`` (not used here), and the returns are
+    the same, to within the solvers' tolerances.
     """
 
     log.trace(f"Packing ray parameters: q = {q_initial}, K = {K_initial}")
@@ -496,51 +503,84 @@ def ray_tracing(
         upper_hybrid_flag=upper_hybrid_flag,
         upper_hybrid_side=upper_hybrid_side,
     )
-    solver_arguments = (hamiltonian,)
+    if solver_method == "diffrax":
+        from scotty.jax_ray_solver import ray_solve_diffrax
 
-    # Propagating q, K by solving the ray-tracing equations
-    log.info(f"Starting the ray solver")
-
-    solver_ray_output, duration_ray_tracing = timer(solve_ivp)(
-        fun=d_ray_parameters_d_tau,
-        t_span=[0, tau_max],
-        y0=ray_parameters_initial,
-        method="RK45",
-        t_eval=None,
-        dense_output=True,
-        events=solver_ray_events.values(),
-        vectorized=False,
-        args=solver_arguments,
-        rtol=rtol,
-        atol=atol,
-        max_step=500,
-    )
-
-    log.info(f"""\n
-        Ray solver status: {solver_ray_output.status}
-        Ray solver took {duration_ray_tracing} s
-        Number of ray evolution evaluations: {solver_ray_output.nfev}
-        Time per ray evolution evaluation: {duration_ray_tracing / solver_ray_output.nfev}
-    """)
-
-    if solver_ray_output.status == 0:
-        raise RuntimeError(
-            "Ray has not left plasma/simulation region; increase `tau_max` or choose different initial conditions"
+        # `ray_tracing` doesn't use the cut-off event's result (it minimises |K|)
+        event_names = [name for name in solver_ray_events if name != "reach_K_min"]
+        diffrax_output = ray_solve_diffrax(
+            q_initial,
+            K_initial,
+            poloidal_flux_enter,
+            hamiltonian,
+            rtol,
+            atol,
+            tau_max,
+            event_names,
+            upper_hybrid_side,
+            _UPPER_HYBRID_MARGIN,
         )
-    elif solver_ray_output.status == -1:
-        raise RuntimeError(
-            "Integration step failed. Check that (i) ray does not leave interpolation region; and (ii) density interpolation is not negative"
+        solver_status = diffrax_output["status"]
+        solver_nfev = diffrax_output["nfev"]
+        duration_ray_tracing = diffrax_output["duration"]
+        solver_t = diffrax_output["t"]
+        soln_interp = diffrax_output["sol"]
+        tau_events = diffrax_output["t_events"]
+        ray_parameters_events = diffrax_output["y_events"]
+    elif solver_method == "scipy":
+        solver_arguments = (hamiltonian,)
+
+        # Propagating q, K by solving the ray-tracing equations
+        log.info(f"Starting the ray solver")
+
+        solver_ray_output, duration_ray_tracing = timer(solve_ivp)(
+            fun=d_ray_parameters_d_tau,
+            t_span=[0, tau_max],
+            y0=ray_parameters_initial,
+            method="RK45",
+            t_eval=None,
+            dense_output=True,
+            events=solver_ray_events.values(),
+            vectorized=False,
+            args=solver_arguments,
+            rtol=rtol,
+            atol=atol,
+            max_step=500,
         )
 
-    # tau_events is a list with the same order as the values of
-    # solver_ray_events, so we can use the names from that dict
-    # instead of raw indices
+        log.info(f"""
 
-    soln_interp = cast(OdeSolution, solver_ray_output.sol)
-    tau_events = dict(zip(solver_ray_events.keys(), solver_ray_output.t_events))
-    ray_parameters_events = dict(
-        zip(solver_ray_events.keys(), solver_ray_output.y_events)
-    )
+            Ray solver status: {solver_ray_output.status}
+            Ray solver took {duration_ray_tracing} s
+            Number of ray evolution evaluations: {solver_ray_output.nfev}
+            Time per ray evolution evaluation: {duration_ray_tracing / solver_ray_output.nfev}
+        """)
+
+        if solver_ray_output.status == 0:
+            raise RuntimeError(
+                "Ray has not left plasma/simulation region; increase `tau_max` or choose different initial conditions"
+            )
+        elif solver_ray_output.status == -1:
+            raise RuntimeError(
+                "Integration step failed. Check that (i) ray does not leave interpolation region; and (ii) density interpolation is not negative"
+            )
+
+        # tau_events is a list with the same order as the values of
+        # solver_ray_events, so we can use the names from that dict
+        # instead of raw indices
+
+        solver_status = solver_ray_output.status
+        solver_nfev = solver_ray_output.nfev
+        solver_t = solver_ray_output.t
+        soln_interp = cast(OdeSolution, solver_ray_output.sol)
+        tau_events = dict(zip(solver_ray_events.keys(), solver_ray_output.t_events))
+        ray_parameters_events = dict(
+            zip(solver_ray_events.keys(), solver_ray_output.y_events)
+        )
+    else:
+        raise ValueError(
+            f"`solver_method` must be 'scipy' or 'diffrax', not {solver_method!r}"
+        )
 
     # The resonance layer that stopped the ray, if any: the first one reached
     resonance = _first_resonance(tau_events)
@@ -595,7 +635,7 @@ def ray_tracing(
             return abs(gyro_ratio - 1) - _FIRST_HARMONIC_MARGIN
 
         tau_terminating_event = _tau_short_of_first_harmonic(
-            solver_ray_output.t, tau_terminating_event, distance_past_margin
+            solver_t, tau_terminating_event, distance_past_margin
         )
 
     tau_arr_resampled = np.linspace(
@@ -635,16 +675,16 @@ def ray_tracing(
     # the beam solver calculates everything again)
     if ray_tracing_flag:
         return (
-            solver_ray_output.status,
-            solver_ray_output.nfev,
+            solver_status,
+            solver_nfev,
             duration_ray_tracing,
             tau_arr_resampled,
             soln_interp(tau_arr_resampled),
         )
     else:
         return (
-            solver_ray_output.status,
-            solver_ray_output.nfev,
+            solver_status,
+            solver_nfev,
             duration_ray_tracing,
             tau_arr_resampled,
             tau_terminating_event,

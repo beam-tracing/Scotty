@@ -5,13 +5,13 @@ v4.1.0 (unreleased)
 -------------------
 
 Faster runs, and two options that are off by default: exact derivatives of H,
-and a compiled beam solve.
+and compiled ray and beam solves.
 With the defaults, `beam_me_up() <scotty.beam_me_up.beam_me_up>` traces the
 same beam as 4.0.1, to within the noise of a one-ulp input change. The new
 options need the optional ``jax`` extra
-(``pip install scotty-beam-tracing[jax]``), which installs JAX, whose version
-is not pinned, and, on Python 3.11 or later, diffrax 0.7. They are tested with
-Python 3.12 only.
+(``pip install scotty-beam-tracing[jax]``), which installs JAX and, on Python
+3.11 or later, equinox and diffrax 0.7 (the versions of JAX and equinox are not
+pinned). They are tested with Python 3.12 only.
 
 New features
 ~~~~~~~~~~~~
@@ -26,13 +26,18 @@ New features
   beam solve crosses another kink inside the plasma, which is not checked;
   the docstring of `beam_me_up` lists the set-ups.
 - ``solver_method="diffrax"`` in `beam_me_up` (with
-  ``derivative_method="jax"``) solves the beam equations with the compiled
-  solver of diffrax, `scotty.jax_beam_solver`, in place of SciPy's: the same
-  method (Dormand-Prince 5(4)) and tolerances, with a slightly different rule
-  for the step size. The ray is still solved with SciPy. It needs Python 3.11
-  or later. The last few output points, at the plasma edge, can be off by more
-  than the tolerance, as with SciPy's beam solve and sometimes by more; the
-  docstring of `beam_me_up` gives the sizes.
+  ``derivative_method="jax"``) solves the ray and beam equations with the
+  compiled solver of diffrax (`scotty.jax_ray_solver` and
+  `scotty.jax_beam_solver`), in place of SciPy's: the same method
+  (Dormand-Prince 5(4)) and tolerances, with a slightly different rule for the
+  step size. It needs Python 3.11 or later. The events that stop the ray are
+  found by SciPy's rules. Where the ray leaves the plasma, its last step is
+  solved again to end on the edge. The density has a kink there, so for that step
+  it is continued past the edge, except for the X-mode above the upper hybrid
+  layer, which that could turn back below the first harmonic.
+  The beam's last few output points, at the edge, can be off by more than the
+  tolerance, as with SciPy's beam solve and sometimes by more; the docstring of
+  `beam_me_up` gives the sizes.
 
 Changes
 ~~~~~~~
@@ -51,8 +56,8 @@ Changes
 Packaging
 ~~~~~~~~~
 
-- The new ``jax`` extra installs JAX and, on Python 3.11 or later (which it
-  needs), diffrax (0.7.2 or later, below 0.8).
+- The new ``jax`` extra installs JAX and, on Python 3.11 or later (which
+  diffrax needs), equinox and diffrax (0.7.2 or later, below 0.8).
   The tests that need it run in their own CI job, on Python 3.12 only.
 
 v4.0.1

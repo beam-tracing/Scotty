@@ -334,7 +334,7 @@ class Parameters:
             raise NotImplementedError(
                 "derivative_method='jax' is for geometry='cylindrical' only, "
                 f"not {geometry!r}: use derivative_method='finite-difference' "
-                "(the default)"
+                "(the default) with the SciPy solvers"
             )
         if derivative_method == "jax" and self.launch_flag == "vacuum_numerical":
             # The solve crosses the plasma edge. Where the density has a kink

@@ -35,6 +35,7 @@ tests = [
 ]
 jax = [
     "jax",
+    "equinox; python_version >= '3.11'",  # imported directly (jax_ray_solver, with diffrax)
     "diffrax>=0.7.2,<0.8; python_version >= '3.11'",  # needs 3.11; pinned because the first step, and so the steps taken, depends on its version
 ]
 docs = [
