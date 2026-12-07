@@ -60,8 +60,7 @@ R_axis / R, psi_pol = (r/a)^2 with r^2 = (R - R_axis)^2 + Z^2, |B_p| = B_p_a
 the 2022 paper, and B_Z = -B_p (R - R_axis) / r, eq. (82) with its sign flipped
 so that B_p is tangent to the flux surfaces (the docstring says it "fixes the
 sign" of eqs. 81-82). That is B_p = grad(zeta) x grad(Psi), with Psi = B_p_a a
-R_axis psi_pol / 2. (The docstring's words "the gradient of Psi crossed with
-grad zeta" give the opposite sign: not relied on here.)
+R_axis psi_pol / 2, as the class docstring says.
 
 Each run is made once (module-scoped fixture), with ``len_tau = LEN_TAU`` and
 ``rtol = RTOL``; the tolerances are stated where they are used.
