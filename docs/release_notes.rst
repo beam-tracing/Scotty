@@ -103,6 +103,11 @@ Changes
   ``importlib.metadata.version("scotty-beam-tracing")`` still does. Importing
   Scotty from a checkout runs git twice for this, in each process that imports
   it. An installed package is as before.
+- `scotty.fun_general.find_inverse_2D` warns that the matrix is close to
+  singular when its condition number is above about 1e8, not when
+  ``abs(det) < 1e-5``. That absolute threshold depended on the units, so
+  nearly every vacuum launch logged the warning, from the inverse of
+  ``Psi_w`` (in m^2); now no ordinary launch does. The inverse is unchanged.
 
 Known issues
 ~~~~~~~~~~~~
