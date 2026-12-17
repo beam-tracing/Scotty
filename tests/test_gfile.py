@@ -353,6 +353,229 @@ def test_rhotor2_negative_q_same_label():
     )
 
 
+def test_rhotor2_default_is_linear():
+    """The default method is "linear", OMFIT's trapezoid rule, and its values
+    are pinned: those below are from the code before the option was added
+    (beam-tracing/Scotty 26cff73), so old results reproduce bit for bit. A
+    polynomial q, so that the pins don't depend on a platform's sin or exp"""
+    x = np.linspace(0, 1, 65)
+    q, psiN = 1 + 3 * x**2 - 2 * x**3, np.linspace(-0.1, 1.3, 301)
+    assert np.array_equal(rhotor2_of_psiN(psiN, q), rhotor2_of_psiN(psiN, q, "linear"))
+    r2 = np.linspace(0, 1.4, 99)
+    assert np.array_equal(psiN_of_rhotor2(r2, q), psiN_of_rhotor2(r2, q, "linear"))
+    pinned_rhotor2 = [
+        0.002000724792480469,
+        0.1757965087890625,
+        0.3958536783854167,
+        0.700543581644694,
+        0.9986669082641602,
+        1.2666183471679686,
+    ]
+    pinned_psiN = [0.1470182619307321, 0.6870588774622244, 1.2250407769657359]
+    psiN_pins = np.array([0.003, 0.25, 0.5, 0.77, 0.999, 1.2])
+    assert rhotor2_of_psiN(psiN_pins, q).tolist() == pinned_rhotor2
+    assert psiN_of_rhotor2(np.array([0.1, 0.6, 1.3]), q).tolist() == pinned_psiN
+    with pytest.raises(ValueError):
+        rhotor2_of_psiN(psiN, q, "cubic")
+    with pytest.raises(ValueError):
+        psiN_of_rhotor2(r2, q, "cubic")
+
+
+def test_rhotor2_spline_quadratic_q():
+    """q = 1 + 3 psi_N^2: the not-a-knot spline reproduces it, so the spline
+    label is exact, rho_tor^2 = (x + x^3) / 2. At the nodes the two methods
+    differ by the trapezoid rule's error, in the running integral and in the
+    normalisation Q(1): about h^2 (x - x^3) / 8, zero at both ends"""
+    x = np.linspace(0, 1, 65)
+    q, h = 1 + 3 * x**2, x[1]
+    psiN = np.linspace(0, 1, 1001)
+    spline = rhotor2_of_psiN(psiN, q, "spline")
+    assert np.allclose(spline, (psiN + psiN**3) / 2, rtol=0, atol=1e-14)
+    difference = rhotor2_of_psiN(x, q) - rhotor2_of_psiN(x, q, "spline")
+    # Trapezoid sum = exact integral + h^2 / 12 (q'(x) - q'(0)), exactly for a
+    # quadratic q: x + x^3 + h^2 x / 2, and 2 + h^2 / 2 at psi_N = 1
+    trapezoid_error = (x + x**3 + h**2 / 2 * x) / (2 + h**2 / 2) - (x + x**3) / 2
+    assert np.allclose(difference, trapezoid_error, rtol=0, atol=1e-14)
+    assert np.max(np.abs(difference)) > 1e-5  # so the check above means something
+
+
+def test_rhotor2_spline_continuous_slope():
+    """The spline label's slope is continuous at the interior nodes, where the
+    linear label's jumps by about h q' / Q(1), and at psi_N = 1"""
+    x = np.linspace(0, 1, 65)
+    q = 1 + 3 * x**2 + np.sin(5 * x)
+    nodes = np.concatenate([x[1:-1], [1.0]])
+    d = 1e-6
+
+    def slope_jump(method):
+        at, right, left = (
+            rhotor2_of_psiN(nodes + shift, q, method) for shift in (0, d, -d)
+        )
+        return np.abs((right - at) / d - (at - left) / d)
+
+    # O(d q' / Q(1)) from the one-sided differences, against h q' / Q(1)
+    assert np.max(slope_jump("spline")) < 1e-4
+    assert np.max(slope_jump("linear")) > 100 * np.max(slope_jump("spline"))
+
+
+def test_rhotor2_spline_inverse_and_outside():
+    """The inverse undoes the spline label inside and outside the last closed flux
+    surface; outside, the label carries on along its tangent; below 0 it is 0"""
+    x = np.linspace(0, 1, 65)
+    q = 1 + 3 * x**2 + np.sin(5 * x)
+    psiN = np.linspace(0, 1.3, 157)
+    rhotor2 = rhotor2_of_psiN(psiN, q, "spline")
+    assert np.allclose(psiN_of_rhotor2(rhotor2, q, "spline"), psiN, rtol=0, atol=1e-13)
+    assert rhotor2_of_psiN(-0.1, q, "spline") == 0.0
+    assert float(psiN_of_rhotor2(0.0, q, "spline")) == 0.0
+    assert float(psiN_of_rhotor2(1.0, q, "spline")) == pytest.approx(1.0, abs=1e-14)
+    # A scalar in, a scalar out
+    assert np.ndim(psiN_of_rhotor2(0.3, q, "spline")) == 0
+
+
+def test_rhotor2_spline_negative_q_same_label():
+    """qpsi < 0 throughout gives the same label as -qpsi"""
+    x = np.linspace(0, 1, 65)
+    q, psiN = 1 + 3 * x**2, np.linspace(0, 1.4, 99)
+    assert np.allclose(
+        rhotor2_of_psiN(psiN, -q, "spline"),
+        rhotor2_of_psiN(psiN, q, "spline"),
+        rtol=0,
+        atol=1e-15,
+    )
+    assert np.allclose(
+        psiN_of_rhotor2(0.7, -q, "spline"),
+        psiN_of_rhotor2(0.7, q, "spline"),
+        rtol=0,
+        atol=1e-14,
+    )
+    with pytest.raises(ValueError):
+        psiN_of_rhotor2(0.5, np.array([1.0, 0.5, -0.5, -1.0, 1.0]), "spline")
+    # All samples positive, every trapezoid positive, but the spline through
+    # them, 4.455 (x - 1/2)^2 - 0.11375, dips below zero
+    with pytest.raises(ValueError):
+        psiN_of_rhotor2(0.5, np.array([1.0, 0.01, 0.01, 1.0]), "spline")
+
+
+def test_rhotor2_spline_inverse_no_cycling():
+    """q = [0.001, 1.001, 0.001, 1.001, 0.001]: the spline is 0.001 + t (t - 2)^2
+    with t = 4 psi_N on [0, 1/2], mirrored on [1/2, 1]. Newton's method from
+    the linear inverse, clipped to [0, 1], cycles between 0 and 1 for
+    rho_tor^2 = 0.49; the inverse must find the root, checked against
+    bisection on the closed-form integral"""
+    eps = 0.001
+    q = np.array([eps, 1 + eps, eps, 1 + eps, eps])
+    total = 2 / 3 + eps
+
+    def integral(s):  # of the spline from 0, for s <= 1/2
+        t = 4 * s
+        return eps * s + (t**4 / 4 - 4 * t**3 / 3 + 2 * t**2) / 4
+
+    for target in (0.05, 0.3, 0.49):
+        lo, hi = 0.0, 0.5
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if integral(mid) < target * total else (lo, mid)
+        assert float(psiN_of_rhotor2(target, q, "spline")) == pytest.approx(
+            lo, abs=1e-13
+        )
+
+
+def test_rhotor2_spline_inverse_one_value_at_a_time():
+    """One value at a time, the inverse agrees with a bracketing root finder
+    on a steep q (once Newton has converged, a step that rounds onto the end of
+    its bracket must not be taken for a bisection); a NaN passes through"""
+    from scipy.optimize import brentq
+
+    x = np.linspace(0, 1, 33)
+    q = 2 - np.log(1.001 - x)
+    rhotor2 = float(rhotor2_of_psiN(0.9822, q, "spline"))
+    assert float(psiN_of_rhotor2(rhotor2, q, "spline")) == pytest.approx(
+        0.9822, abs=1e-13
+    )
+    for target in np.random.default_rng(3).random(200):
+        reference = brentq(
+            lambda s: float(rhotor2_of_psiN(s, q, "spline")) - target,
+            0.0,
+            1.0,
+            xtol=1e-16,
+        )
+        assert float(psiN_of_rhotor2(target, q, "spline")) == pytest.approx(
+            reference, abs=1e-14
+        )
+    result = psiN_of_rhotor2(np.array([0.3, np.nan]), q, "spline")
+    assert np.isfinite(result[0]) and np.isnan(result[1])
+
+
+def test_rhotor2_spline_steep_edge_q():
+    """q rising steeply at the last closed flux surface, as in a diverted
+    plasma: q = 2 - ln(1.002 - psi_N), from 2 on axis to 8.2 at psi_N = 1. The
+    spline label is monotonic, closer to the exact integral than the trapezoid
+    rule (both errors are mostly in the normalisation, from the last cell:
+    9e-4 against 1.9e-3), and differs from it at the nodes by less than 1.5
+    times the trapezoid rule's largest error there"""
+    eps = 0.002
+    x = np.linspace(0, 1, 65)
+
+    def q_of(s):
+        return 2 - np.log(1 + eps - s)
+
+    def Q_of(s):  # the exact integral of q from 0
+        u0, u = 1 + eps, 1 + eps - s
+        return 2 * s + (u * np.log(u) - u) - (u0 * np.log(u0) - u0)
+
+    q = q_of(x)
+    psiN = np.linspace(0, 1, 4001)
+    exact = Q_of(psiN) / Q_of(1.0)
+    spline = rhotor2_of_psiN(psiN, q, "spline")
+    linear = rhotor2_of_psiN(psiN, q)
+    assert np.all(np.diff(spline) > 0)
+    spline_error = np.max(np.abs(spline - exact))
+    linear_error = np.max(np.abs(linear - exact))
+    assert spline_error < linear_error / 2
+    nodes_difference = np.abs(rhotor2_of_psiN(x, q) - rhotor2_of_psiN(x, q, "spline"))
+    linear_nodes_error = np.abs(rhotor2_of_psiN(x, q) - Q_of(x) / Q_of(1.0))
+    assert np.max(nodes_difference) < 1.5 * np.max(linear_nodes_error)
+    assert np.allclose(
+        psiN_of_rhotor2(spline, q, "spline"), psiN, rtol=0, atol=1e-12
+    )
+
+
+def test_remap_ne_spline_is_smooth(tmp_path):
+    """With rhotor_method="spline" the remapped density has no kinks at the qpsi
+    nodes, which the default puts there. The density is linear in rho_tor, so
+    that its own (linear) interpolation adds no kinks: n_e = 5 - 2 rho_tor"""
+    x = np.linspace(0, 1, 65)
+    g = {"qpsi": 1 + 3 * x**2}
+    rho = np.linspace(0, 1, 11)
+    np.savetxt(
+        tmp_path / "ne_rhotor.dat",
+        np.c_[rho, 5 - 2 * rho],
+        header=str(len(rho)),
+        comments="",
+    )
+    jumps = {}
+    for method in ("linear", "spline"):
+        info = remap_ne_from_rhotor(
+            tmp_path / "ne_rhotor.dat",
+            tmp_path / f"ne_{method}.dat",
+            g,
+            n_points=501,
+            rhotor_method=method,
+        )
+        assert info["rhotor_method"] == method
+        sqrt_psiN, ne = np.loadtxt(tmp_path / f"ne_{method}.dat", skiprows=1).T
+        second = np.diff(ne, 2) / np.diff(sqrt_psiN)[0] ** 2
+        # The change of the second derivative from one point to the next: a
+        # kink in n_e makes it O(slope jump / step)
+        jumps[method] = np.max(np.abs(np.diff(second)))
+    # The spline label is exact here (rho_tor^2 = (x + x^3) / 2), so n_e is
+    # smooth, up to the 9 figures written; each of the linear label's kinks
+    # changes the slope of n_e by about h q' / Q(1) ~ 0.05
+    assert jumps["spline"] < 0.5
+    assert jumps["linear"] > 10
+
+
 def test_remap_ne_no_count_line_raises(tmp_path):
     np.savetxt(tmp_path / "ne.dat", np.c_[np.linspace(0, 1, 11), np.ones(11)])
     g = {"qpsi": np.ones(65)}
