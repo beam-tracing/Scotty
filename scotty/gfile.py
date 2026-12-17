@@ -596,8 +596,7 @@ def psiN_of_rhotor2(
     cell = np.clip(cell, 0, len(x) - 2)
     lo, hi = x[cell], x[cell + 1]
     psiN = lo + (hi - lo) * np.clip(
-        (target - spline_nodes[cell])
-        / (spline_nodes[cell + 1] - spline_nodes[cell]),
+        (target - spline_nodes[cell]) / (spline_nodes[cell + 1] - spline_nodes[cell]),
         0.0,
         1.0,
     )
@@ -624,9 +623,7 @@ def psiN_of_rhotor2(
     else:
         raise RuntimeError("psiN_of_rhotor2: the spline inverse did not converge")
     psiN = psiN.reshape(np.shape(rhotor2))
-    return np.where(
-        rhotor2 <= 1.0, psiN, 1.0 + (rhotor2 - 1.0) * Q1 / qpsi[-1]
-    )
+    return np.where(rhotor2 <= 1.0, psiN, 1.0 + (rhotor2 - 1.0) * Q1 / qpsi[-1])
 
 
 def remap_ne_from_rhotor(

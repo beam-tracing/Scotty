@@ -536,9 +536,7 @@ def test_rhotor2_spline_steep_edge_q():
     nodes_difference = np.abs(rhotor2_of_psiN(x, q) - rhotor2_of_psiN(x, q, "spline"))
     linear_nodes_error = np.abs(rhotor2_of_psiN(x, q) - Q_of(x) / Q_of(1.0))
     assert np.max(nodes_difference) < 1.5 * np.max(linear_nodes_error)
-    assert np.allclose(
-        psiN_of_rhotor2(spline, q, "spline"), psiN, rtol=0, atol=1e-12
-    )
+    assert np.allclose(psiN_of_rhotor2(spline, q, "spline"), psiN, rtol=0, atol=1e-12)
 
 
 def test_remap_ne_spline_is_smooth(tmp_path):
