@@ -1,6 +1,23 @@
 Release notes
 =============
 
+Unreleased
+----------
+
+New features
+~~~~~~~~~~~~
+
+- `scotty.gfile.rhotor2_of_psiN`, `scotty.gfile.psiN_of_rhotor2` and
+  `scotty.gfile.remap_ne_from_rhotor` take an option for a smooth
+  :math:`\rho_{tor}(\psi_N)`: ``method="spline"`` (``rhotor_method`` in
+  ``remap_ne_from_rhotor``, ``--rhotor-method spline`` for
+  ``scotty-gfile``) integrates a cubic spline of ``qpsi``. The default,
+  ``"linear"``, is unchanged: the trapezoid rule, interpolated linearly, as
+  OMFIT does. It puts kinks in a remapped density at the ``qpsi`` nodes,
+  which a beam feels through the second derivative of the density.
+  ``remap_ne_from_rhotor`` also returns the method it used
+  (``rhotor_method``).
+
 v4.0.1
 ------
 
