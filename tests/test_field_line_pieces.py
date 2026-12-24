@@ -159,8 +159,8 @@ def test_product_and_integral(steered_run):
 
 
 def test_tolerance_varies_little_near_the_cutoff(steered_run):
-    """With straight field lines and a flat cut-off, K along b_hat is constant for each
-    plane wave in the beam, so its spread is too, and K times the tolerance is
+    """With straight field lines in a flat cut-off surface, K along b_hat is constant
+    for each plane wave in the beam, so its spread is too, and K times the tolerance is
     constant. Here it is only nearly so: 10% within 3 cm is an empirical bound"""
     dbs = steered_run["diagnostics/dbs"]
     near = np.abs(dbs["beam_path_length_wrt_cutoff"].values) < 0.03

@@ -159,7 +159,9 @@ Doppler backscattering
        not perpendicular to the ray: the beam's E\ :sup:`2` summed along the
        field lines. Equal to the others at each point with zero
        mismatch. ``filterfun_all_bhat`` is the product with
-       ``filterfun_p`` and ``filterfun_r``, and only it has an integral
+       ``filterfun_p`` and ``filterfun_r``, and only it has an integral.
+       ``delta_theta_m_bhat`` goes with :math:`\sin\theta_m`, not
+       :math:`\theta_m`
    * - ``M_bb``, ``M_by``
      - The matrix elements that the ``_bhat`` pieces use, in place of ``M_xx``
        and ``M_xy``. At zero mismatch ``M_by`` is minus ``M_xy``, since there
