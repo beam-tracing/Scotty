@@ -23,8 +23,9 @@ New features
   the ray: ``filterfun_b_bhat``, ``filterfun_m_bhat``, ``delta_theta_m_bhat``,
   ``M_bb``, ``M_by``, and the product ``filterfun_all_bhat`` with its integral
   (`scotty.diagnostics.dbs.field_line_pieces`). They sum the beam's E\ :sup:`2`
-  along the field lines. The two sets agree at zero mismatch and can differ
-  several-fold at large mismatch. The existing outputs are unchanged.
+  along the field lines. The two sets agree at zero mismatch. At large mismatch
+  the existing one can be larger by orders of magnitude. The existing outputs are
+  unchanged.
 - ``derivative_method="jax"`` in `beam_me_up` takes exact derivatives of H
   with JAX (`scotty.jax_hamiltonian`), in place of finite differences, for
   the cylindrical geometry. It is refused with
