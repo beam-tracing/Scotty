@@ -66,9 +66,9 @@ def test_direct_sum_along_field_lines(seed):
     line, y = np.meshgrid(x, x)
     straight = line[..., None] * b_hat + y[..., None] * y_hat
     # The field line through y y_hat: d(position)/d(line) = b_hat at that position
-    curved = (line * y)[..., None] * (y_hat @ grad_bhat) + (line**2 / 2)[..., None] * (
-        b_hat @ grad_bhat
-    )
+    curved = (line * y)[..., None] * (y_hat @ grad_bhat) + (line**2 / 2)[
+        ..., None
+    ] * (b_hat @ grad_bhat)
     phase = np.einsum("...i,ij,...j", straight, Psi, straight) + 2 * curved @ K_perp
 
     def power(k):
@@ -76,7 +76,9 @@ def test_direct_sum_along_field_lines(seed):
         return np.trapezoid(np.abs(summed) ** 2, x)
 
     # |int E^2 dl|^2 dy = pi sqrt(pi / 2) / (|M_bb| sqrt(a)) at K_b = 0
-    assert np.isclose(power(0.0) * c, np.pi * np.sqrt(np.pi / 2) * piece, rtol=1e-8, atol=0)
+    assert np.isclose(
+        power(0.0) * c, np.pi * np.sqrt(np.pi / 2) * piece, rtol=1e-8, atol=0
+    )
     assert np.isclose(
         power(K_b) / power(0.0), np.exp(-2 * (K_b / tolerance) ** 2), rtol=1e-8, atol=0
     )
