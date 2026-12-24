@@ -153,6 +153,10 @@ Doppler backscattering
    * - ``filterfun_p``, ``filterfun_r``, ``filterfun_b``, ``filterfun_m``
      - The polarisation, ray, beam and mismatch pieces of the filter
        function. ``filterfun_all`` is their product
+   * - ``_bhat`` (``filterfun_b_bhat``, ``delta_theta_m_bhat``)
+     - The beam and mismatch pieces in the plane of ``b_hat`` and ``y_hat``,
+       not perpendicular to the ray: the beam's E\ :sup:`2` summed along the
+       field lines. Equal to the others at zero mismatch
    * - ``int_<name>_dl``
      - The integral of ``<name>`` along the beam path length :math:`l`, over
        the plasma only and up to where the beam leaves it:

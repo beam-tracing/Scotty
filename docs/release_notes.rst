@@ -18,6 +18,13 @@ pinned). They are tested with Python 3.12 only.
 New features
 ~~~~~~~~~~~~
 
+- The DBS analysis also gives the beam and mismatch pieces of the filter function in
+  the plane of ``b_hat`` and ``y_hat``, in place of the plane perpendicular to
+  the ray: ``filterfun_b_bhat``, ``filterfun_m_bhat``, ``delta_theta_m_bhat``,
+  ``M_bb``, ``M_by``, and the product ``filterfun_all_bhat`` with its integral
+  (`scotty.diagnostics.dbs.field_line_pieces`). They sum the beam's E\ :sup:`2`
+  along the field lines. The two sets agree at zero mismatch and can differ
+  several-fold at large mismatch. The existing outputs are unchanged.
 - ``derivative_method="jax"`` in `beam_me_up` takes exact derivatives of H
   with JAX (`scotty.jax_hamiltonian`), in place of finite differences, for
   the cylindrical geometry. It is refused with
