@@ -111,6 +111,57 @@ def _zero_density_polarisation(analysis, e_hat, angular_frequency, inside):
     return e_hat
 
 
+def field_line_pieces(
+    Psi_xx,
+    Psi_xy,
+    Psi_yy,
+    Psi_xg,
+    Psi_yg,
+    Psi_gg,
+    sin_theta,
+    b_hat_dot_grad_bhat_dot_K,
+    y_hat_dot_grad_bhat_dot_K,
+    K_magnitude,
+):
+    r"""The beam and mismatch pieces from the beam's curvature matrix in the
+    plane of b_hat and y_hat, rather than the plane perpendicular to the ray (x_hat
+    and y_hat), which `M_xx`, `M_xy` and `M_yy` use.
+
+    The turbulence is constant along the magnetic field, so the backscattered power
+    is that of the beam's E^2 summed along each field line. With
+    b_hat = -(cos(theta) x_hat + sin(theta) g_hat), the matrix needed is
+
+        M_bb = b_hat . Psi . b_hat + b_hat . grad(b_hat) . K
+        M_by = b_hat . Psi . y_hat + y_hat . grad(b_hat) . K
+        M_yy = Psi_yy
+
+    where Psi is the 3D matrix, so its components along the ray enter. At each
+    point where theta = 0, the beam piece and the tolerance are those of the plane
+    perpendicular to the ray; M_by has the opposite sign to M_xy, as b_hat = -x_hat.
+
+    Returns M_bb, M_by, the beam piece without the factor
+    beam_waist det(Im(Psi_w)) / sqrt(2), and the mismatch tolerance. The tolerance goes
+    with sin(theta_m), not theta_m: the mismatch piece is
+    exp(-2 sin(theta_m)^2 / delta_theta_m^2)."""
+    cos_theta = np.sqrt(1 - sin_theta**2)
+    M_bb = (
+        cos_theta**2 * Psi_xx
+        + 2 * sin_theta * cos_theta * Psi_xg
+        + sin_theta**2 * Psi_gg
+        + b_hat_dot_grad_bhat_dot_K
+    )
+    M_by = -cos_theta * Psi_xy - sin_theta * Psi_yg + y_hat_dot_grad_bhat_dot_K
+    # Im(M_yy^-1) and the rest, written without the determinant
+    width_y = np.imag(Psi_yy - M_by**2 / M_bb)
+    beam_piece = cos_theta / (np.abs(M_bb) * np.sqrt(width_y))
+    delta_theta_m = (
+        1
+        / np.sqrt(-np.imag(1 / M_bb) - np.imag(M_by / M_bb) ** 2 / width_y)
+        / K_magnitude
+    )
+    return M_bb, M_by, beam_piece, delta_theta_m
+
+
 def dbs_analysis(
     inputs: xr.Dataset,
     solver_output: xr.Dataset,
@@ -411,6 +462,39 @@ def dbs_analysis(
             }
         )
 
+        ##################################################
+        log.debug("Finding the beam and mismatch pieces along the field lines (*_bhat)")
+        ##################################################
+
+        # The same pieces in the plane of b_hat and y_hat (`field_line_pieces`).
+        # They differ from those above at finite mismatch, most near the cut-off
+        K_cart = np.array(solver_output["K_output_cartesian"][()])  # (N,3)
+        grad_bhat_dot_K = dot(grad_bhat, K_cart)
+        M_bb, M_by, beam_piece_bhat, delta_theta_m_bhat = field_line_pieces(
+            Psi_xx,
+            Psi_xy,
+            Psi_yy,
+            np.array(analysis["Psi_xg"][()]),
+            np.array(analysis["Psi_yg"][()]),
+            np.array(analysis["Psi_gg"][()]),
+            sin_theta,
+            dot(b_hat_cart, grad_bhat_dot_K),
+            dot(y_hat_cart, grad_bhat_dot_K),
+            K_magnitude,
+        )
+        filterfun_b_bhat = beam_waist * det_Im_Psi_w / np.sqrt(2) * beam_piece_bhat
+        filterfun_m_bhat = np.exp(-2 * (np.sin(theta_m) / delta_theta_m_bhat) ** 2)
+
+        dbs_analysis_dict.update(
+            {
+                "M_bb": (["tau"], M_bb),
+                "M_by": (["tau"], M_by),
+                "delta_theta_m_bhat": (["tau"], delta_theta_m_bhat),
+                "filterfun_b_bhat": (["tau"], filterfun_b_bhat),
+                "filterfun_m_bhat": (["tau"], filterfun_m_bhat),
+            }
+        )
+
     else:
         log.debug("No beam-tracing results; skipping mismatch piece (filterfun_m)")
 
@@ -458,6 +542,19 @@ def dbs_analysis(
                     [],
                     integral_dl(filterfun_all),
                 ),
+            }
+        )
+
+        filterfun_all_bhat = (
+            filterfun_p * filterfun_r * filterfun_b_bhat * filterfun_m_bhat
+        )
+        dbs_analysis_dict.update(
+            {
+                "filterfun_all_bhat": (
+                    ["tau"],
+                    np.where(inside, filterfun_all_bhat, 0.0),
+                ),
+                "int_filterfun_all_bhat_dl": ([], integral_dl(filterfun_all_bhat)),
             }
         )
 
