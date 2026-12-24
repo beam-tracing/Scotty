@@ -73,22 +73,73 @@ def test_direct_sum_along_field_lines(seed):
     )
 
 
-@pytest.mark.parametrize("mode_flag", [1, -1], ids=["O", "X"])
-def test_outputs_on_a_steered_beam(mode_flag, tmp_path):
-    """The two sets agree where theta is small, and the tolerance along the field
-    lines, times K, varies little near the cut-off, as K along b_hat does"""
+LAB = (
+    "K_output_cartesian",
+    "Psi_3D_output_labframe_cartesian",
+    "b_hat_cartesian",
+    "g_hat_cartesian",
+    "grad_bhat_cartesian",
+)
+
+
+@pytest.fixture(scope="module", params=[1, -1], ids=["O", "X"])
+def steered_run(request, tmp_path_factory):
     kwargs = get_parameters_for_Scotty("DBS_synthetic")
-    kwargs.update(mode_flag=mode_flag, figure_flag=False, output_path=tmp_path)
+    kwargs.update(mode_flag=request.param, figure_flag=False)
+    kwargs["output_path"] = tmp_path_factory.mktemp("field_line_pieces")
     kwargs["toroidal_launch_angle_Torbeam"] = 5.0
-    dt = beam_me_up(**kwargs)
+    return beam_me_up(**kwargs)
+
+
+def find(dt, name):
+    """The variable ``name``, whichever output group holds it"""
+    for node in dt.subtree:
+        if name in node.data_vars:
+            return node[name].values
+    raise KeyError(name)
+
+
+def test_outputs_against_the_lab_frame(steered_run):
+    """The outputs against the same formula evaluated from the 3D Psi and the vectors in the
+    lab frame, without the beam-frame components of Psi or theta"""
+    dt = steered_run
     dbs = dt["diagnostics/dbs"]
-    assert np.isfinite(dbs["filterfun_all_bhat"].values).all()
-    assert float(dbs["int_filterfun_all_bhat_dl"]) > 0
-    distance = dbs["beam_path_length_wrt_cutoff"].values
-    K_magnitude = np.abs(dbs["k_perp1_bs"].values)  # 2K, to within the mismatch
-    near = np.abs(distance) < 0.03
-    spread = {}
-    for name in ("delta_theta_m", "delta_theta_m_bhat"):
-        K_tolerance = dbs[name].values * K_magnitude
-        spread[name] = np.ptp(K_tolerance[near]) / np.mean(K_tolerance[near])
-    assert spread["delta_theta_m_bhat"] < 0.1
+    K, Psi, b, g, D = (find(dt, n) for n in LAB)
+    y = np.cross(b, g)
+    y /= np.linalg.norm(y, axis=1)[:, None]
+    x = np.cross(y, g)
+    x /= np.linalg.norm(x, axis=1)[:, None]
+    bend = np.einsum("nij,nj->ni", D, K)
+
+    def along(u, v):
+        return np.einsum("ni,nij,nj->n", u, Psi, v)
+
+    M_bb = along(b, b) + np.sum(b * bend, axis=1)
+    M_by = along(b, y) + np.sum(y * bend, axis=1)
+    width = np.imag(along(y, y) - M_by**2 / M_bb)
+    det = along(x, x).imag * along(y, y).imag - along(x, y).imag ** 2
+    cos_theta = np.linalg.norm(np.cross(g, b), axis=1) / np.linalg.norm(g, axis=1)
+    beam = det * cos_theta / (np.abs(M_bb) * np.sqrt(2 * width))
+    beam = beam * float(find(dt, "beam_waist"))
+    K_b = np.sum(K * b, axis=1)
+    # 2 (K.b)^2 [Im(1/M_bb) + Im(M_by/M_bb)^2 / width]
+    exponent = 2 * K_b**2 * (np.imag(1 / M_bb) + np.imag(M_by / M_bb) ** 2 / width)
+    # y_hat's sign is a convention, so M_by is compared up to it
+    sign = np.sign(np.sum(y * find(dt, "y_hat_cartesian"), axis=1))
+    np.testing.assert_allclose(dbs["M_bb"].values, M_bb, rtol=1e-6)
+    scale = np.abs(M_bb).max()
+    np.testing.assert_allclose(dbs["M_by"].values, sign * M_by, atol=1e-8 * scale)
+    np.testing.assert_allclose(dbs["filterfun_b_bhat"].values, beam, rtol=1e-6)
+    np.testing.assert_allclose(
+        dbs["filterfun_m_bhat"].values, np.exp(exponent), rtol=1e-6
+    )
+
+
+def test_tolerance_varies_little_near_the_cutoff(steered_run):
+    """K along b_hat is nearly conserved near the cut-off, and so is its spread in the
+    beam. So K times the tolerance varies little"""
+    dbs = steered_run["diagnostics/dbs"]
+    near = np.abs(dbs["beam_path_length_wrt_cutoff"].values) < 0.03
+    K_magnitude = np.linalg.norm(find(steered_run, LAB[0]), axis=1)[near]
+    tolerance = K_magnitude * dbs["delta_theta_m_bhat"].values[near]
+    assert np.ptp(tolerance) / np.mean(tolerance) < 0.1

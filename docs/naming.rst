@@ -156,7 +156,8 @@ Doppler backscattering
    * - ``_bhat`` (``filterfun_b_bhat``, ``delta_theta_m_bhat``)
      - The beam and mismatch pieces in the plane of ``b_hat`` and ``y_hat``,
        not perpendicular to the ray: the beam's E\ :sup:`2` summed along the
-       field lines. Equal to the others at zero mismatch
+       field lines. Equal to the others at each point with zero
+       mismatch
    * - ``int_<name>_dl``
      - The integral of ``<name>`` along the beam path length :math:`l`, over
        the plasma only and up to where the beam leaves it:
