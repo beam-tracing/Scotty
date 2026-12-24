@@ -153,11 +153,17 @@ Doppler backscattering
    * - ``filterfun_p``, ``filterfun_r``, ``filterfun_b``, ``filterfun_m``
      - The polarisation, ray, beam and mismatch pieces of the filter
        function. ``filterfun_all`` is their product
-   * - ``_bhat`` (``filterfun_b_bhat``, ``delta_theta_m_bhat``)
+   * - ``_bhat`` (``filterfun_b_bhat``, ``filterfun_m_bhat``,
+       ``delta_theta_m_bhat``)
      - The beam and mismatch pieces in the plane of ``b_hat`` and ``y_hat``,
        not perpendicular to the ray: the beam's E\ :sup:`2` summed along the
        field lines. Equal to the others at each point with zero
-       mismatch
+       mismatch. ``filterfun_all_bhat`` is the product with
+       ``filterfun_p`` and ``filterfun_r``, and only it has an integral
+   * - ``M_bb``, ``M_by``
+     - The matrix elements that the ``_bhat`` pieces use, in place of ``M_xx``
+       and ``M_xy``. At zero mismatch ``M_by`` is minus ``M_xy``, since there
+       ``b_hat`` is minus ``x_hat``
    * - ``int_<name>_dl``
      - The integral of ``<name>`` along the beam path length :math:`l`, over
        the plasma only and up to where the beam leaves it:

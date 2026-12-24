@@ -136,7 +136,8 @@ def field_line_pieces(
         M_yy = Psi_yy
 
     where Psi is the 3D matrix, so its components along the ray enter. At each
-    point where theta = 0, the result is that of the plane perpendicular to the ray.
+    point where theta = 0, the beam piece and the tolerance are those of the plane
+    perpendicular to the ray; M_by has the opposite sign to M_xy, as b_hat = -x_hat.
 
     Returns M_bb, M_by, the beam piece without the factor
     beam_waist det(Im(Psi_w)) / sqrt(2), and the mismatch tolerance. The tolerance goes
