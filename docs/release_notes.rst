@@ -38,6 +38,8 @@ New features
   The beam's last few output points, at the edge, can be off by more than the
   tolerance, as with SciPy's beam solve and sometimes by more; the docstring of
   `beam_me_up` gives the sizes.
+- ``write_output`` in `beam_me_up`: ``False`` writes no output file and only
+  returns the output, for example for scans that keep their results in memory.
 
 Changes
 ~~~~~~~
@@ -50,6 +52,25 @@ Changes
   more than 40 degrees on a step into or out of the 1 % band of nearly equal
   eigenvalues, so a run can log the warning that the axes are poorly resolved
   where 4.0.1 was silent; the labels and numbers are unchanged.
+- Output files are written by `scotty.data_io.write_output_tree`, which
+  writes the same netCDF-4 file as
+  ``DataTree.to_netcdf(engine="h5netcdf", invalid_netcdf=True)`` in a fifth
+  to a quarter less time; it hands the tree to ``to_netcdf`` where it can't
+  write it (xarray older than 2025.9, for example). The file is saved under a
+  temporary name and renamed once it is complete, so a failed write leaves an
+  earlier file as it was. If the rename is refused, as Windows does while
+  another program has either file open, it is tried again for 5 s; after
+  that the complete file stays under its temporary name, which the error gives.
+- On Windows, HDF5 now writes the output file in memory, and Python saves it.
+  HDF5 often shortens a file as it closes it, which Windows refuses while
+  another program, such as a virus scanner, has the file mapped into memory, and
+  that could crash Python. It still can where the file is written on the disk:
+  with xarray older than 2025.9, with little free memory (three times the size
+  of the output's arrays plus 16 MiB is asked for, some 45 MB for a file of
+  9.5 MB), or if writing in memory fails. It also can if another program takes
+  that memory during the write, or if the output has about a thousand small
+  variables or more (a run has some 200). Linux and macOS don't refuse it, except
+  on a Windows drive used from Linux, as in WSL.
 - The ``inputs`` group of the output gains ``derivative_method`` and
   ``solver_method``.
 

@@ -25,10 +25,11 @@ jobs:
         pytest -v -n auto --durations=20
 
   pytest-jax:
-    # derivative_method="jax" and the diffrax solves: the tests in
-    # test_jax_*.py, and the diffrax part of test_convergence.py, are
-    # skipped without jax or diffrax, so they run here, with the jax extra
-    # installed (Python 3.12 only; jax and equinox are not pinned)
+    # derivative_method="jax", the diffrax solves, and the output file read by
+    # netCDF4-python: the tests in test_jax_*.py, the diffrax part of
+    # test_convergence.py and two tests of test_output_writer.py are skipped
+    # without jax, diffrax or netCDF4, so they run here, with the jax extra and
+    # netCDF4 installed (Python 3.12 only; jax and equinox are not pinned)
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -39,7 +40,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install .[tests,jax]
+        pip install .[tests,jax] netCDF4
     - name: Test with pytest
       run: |
-        pytest -v -n auto --durations=20 tests/test_jax_hamiltonian.py tests/test_jax_ray_solver.py tests/test_jax_beam_solver.py tests/test_convergence.py
+        pytest -v -n auto --durations=20 tests/test_jax_hamiltonian.py tests/test_jax_ray_solver.py tests/test_jax_beam_solver.py tests/test_convergence.py tests/test_output_writer.py

@@ -122,6 +122,7 @@ from scotty.data_io import (
     inputs_to_dicts,
     solver_output_to_dicts,
     to_output_tree,
+    write_output_tree,
 )
 from scotty.derivatives import clear_derivative_cache
 from scotty.geometry import (
@@ -220,6 +221,7 @@ def beam_me_up(
     # Additional flags
     ray_tracing_flag: bool = False,
     return_dt_field: bool = False,  # Also return the field object
+    write_output: bool = True,
     # Keeping the extra kwargs for parsing later
     **kwargs,
 ) -> Union[
@@ -603,6 +605,12 @@ def beam_me_up(
         `scotty.compat.quick_cutoff`)
     return_dt_field : bool, default False
         Also return the magnetic field object
+    write_output : bool, default True
+        Write the output file. ``False`` writes no file and only returns the
+        output, for example for scans that keep their results in memory. The
+        output itself is the same either way (its ``date_created`` aside).
+        ``output_path`` is still made if it is missing, and is where a log
+        file goes. Not recorded in the ``inputs`` group
     **kwargs
         ``B_T_axis``, ``R_axis``, ``minor_radius_a`` and ``B_p_a`` for
         ``find_B_method="analytical"``; ``plasmaLaunch_K_cartesian`` (shape
@@ -1060,11 +1068,10 @@ def beam_me_up(
         "date_created": str(datetime.datetime.now()),
         # "id": str(run_id),
     }
-    dt.to_netcdf(
-        filepath=params.output_path / f"scotty_output{output_filename_suffix}.h5",
-        engine="h5netcdf",
-        invalid_netcdf=True,
-    )
+    if write_output:
+        write_output_tree(
+            dt, params.output_path / f"scotty_output{output_filename_suffix}.h5"
+        )
     clear_derivative_cache()
 
     if return_dt_field:
