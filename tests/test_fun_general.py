@@ -6,6 +6,7 @@ from scipy.constants import c as speed_of_light
 from scotty.fun_general import (
     dot,
     find_dK_dtau_cartesian,
+    find_inverse_2D,
     find_Psi_g_residuals,
     find_K_labframe_cyl_to_cart,
     freq_GHz_to_wavenumber,
@@ -18,6 +19,7 @@ from scotty.fun_general import (
     make_array_3x3,
     read_floats_into_list_until,
 )
+from scotty.antenna.gaussian import propagate_beam
 from scotty.typing import ComplexFloatArray
 from textwrap import dedent
 from typing import cast
@@ -426,3 +428,70 @@ def test_find_Psi_g_residuals():
     )[:, None]
     _, e_real = find_Psi_g_residuals(Psi, g, dK_dtau + misfit)
     npt.assert_allclose(e_real, 0.1)
+
+
+def _vacuum_Psi_w(width: float, curvature: float) -> np.ndarray:
+    """Psi_w = K/R + 2i/W^2 (in m^-2) of a circular Gaussian beam at 55 GHz"""
+    K = freq_GHz_to_wavenumber(55.0)
+    return (K * curvature + 2j / width**2) * np.eye(2, dtype=complex)
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        # A beam 4 cm wide: |det(Psi_w)| = 1.6e6 m^-4, and |det(Psi_w^-1)| =
+        # 6.4e-7 m^4 is below the old absolute threshold of 1e-5
+        _vacuum_Psi_w(0.04, 0.0),
+        np.linalg.inv(_vacuum_Psi_w(0.04, 0.0)),
+        np.linalg.inv(_vacuum_Psi_w(0.04, 1.0 / 2.0)),
+        # Astigmatic, 2 cm by 1 m wide, condition number 2.5e3
+        np.diag([2j / 0.02**2, 2j / 1.0**2]),
+        # Well conditioned but small in any units
+        1e-4 * np.array([[1.0, 0.3], [-0.2, 2.0]]),
+    ],
+    ids=["Psi_w", "inverse_Psi_w", "inverse_Psi_w_curved", "astigmatic", "small"],
+)
+def test_find_inverse_2D_does_not_warn_on_a_normal_beam(matrix, caplog):
+    with caplog.at_level("WARNING", logger="scotty.fun_general"):
+        inverse = find_inverse_2D(matrix)
+    assert "singular" not in caplog.text
+    npt.assert_allclose(matrix @ inverse, np.eye(2), atol=1e-12)
+
+
+def test_propagate_beam_does_not_warn_on_an_astigmatic_beam(caplog):
+    """The path a vacuum launch takes: Psi_w^-1, then (Psi_w^-1 + d/K I)^-1"""
+    freq_GHz = 55.0
+    K = freq_GHz_to_wavenumber(freq_GHz)
+    # 2 cm wide and converging, with a radius of curvature of 0.5 m, along one
+    # axis (its waist is 9 cm away), 10 cm wide and flat along the other, with
+    # the axes turned by 0.3 rad
+    Psi_w_axes = np.diag([-K / 0.5 + 2j / 0.02**2, 2j / 0.1**2])
+    c, s = np.cos(0.3), np.sin(0.3)
+    rotation = np.array([[c, -s], [s, c]])
+    Psi_w = rotation @ Psi_w_axes @ rotation.T
+    with caplog.at_level("WARNING", logger="scotty.fun_general"):
+        Psi_w_propagated = propagate_beam(Psi_w, 1.5, freq_GHz)
+    assert "singular" not in caplog.text
+    expected = np.linalg.inv(np.linalg.inv(Psi_w) + 1.5 / K * np.eye(2))
+    npt.assert_allclose(Psi_w_propagated, expected, rtol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        np.array([[1.0, 2.0], [2.0, 4.0]]),
+        np.zeros((2, 2)),
+        # Large determinant (1e2), but condition number 4e10
+        1e6 * np.array([[1.0, 1.0], [1.0, 1.0 + 1e-10]]),
+        # A beam 1 mm by 100 m wide, condition number 1e10
+        np.diag([2j / 1e-3**2, 2j / 1e2**2]),
+    ],
+    ids=["singular", "zero", "near_singular_large_det", "extreme_astigmatism"],
+)
+def test_find_inverse_2D_warns_when_close_to_singular(matrix, caplog):
+    with (
+        caplog.at_level("WARNING", logger="scotty.fun_general"),
+        np.errstate(divide="ignore", invalid="ignore"),
+    ):
+        find_inverse_2D(matrix)
+    assert "close to singular" in caplog.text

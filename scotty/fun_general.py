@@ -1820,8 +1820,15 @@ def make_unit_vector_from_cross_product(
 def find_inverse_2D(matrix_2D: Array) -> Array:
     """
     The inverse M^-1 of a 2x2 matrix M, so that M M^-1 = I. If M is close
-    to singular, with abs(det(M)) < 1e-5, it logs a warning and still
-    returns the inverse (infinite or NaN if det(M) is 0)
+    to singular, with a condition number above about 1e8, it logs a warning
+    and still returns the inverse (infinite or NaN if det(M) is 0)
+
+    The test is relative to M's size, so it doesn't depend on M's units: a
+    beam's Psi_w (in m^-2) or its inverse (in m^2) warns only if it is close
+    to singular, not because its entries are small. With s_1 >= s_2 the
+    singular values of M, ||M||_F^2 / |det(M)| = s_1/s_2 + s_2/s_1, which is
+    the condition number s_1/s_2 to within 1. Above 1e8, the inverse has
+    lost about half of the 16 digits of double precision.
 
     Parameters
     ----------
@@ -1836,8 +1843,14 @@ def find_inverse_2D(matrix_2D: Array) -> Array:
     # Finds the inverse of a 2x2 matrix
     matrix_2D_inverse = np.zeros([2, 2], dtype=matrix_2D.dtype)
     det = matrix_2D[0, 0] * matrix_2D[1, 1] - matrix_2D[0, 1] * matrix_2D[1, 0]
-    if np.abs(det) < 1e-5:
-        log.warning(f"Matrix is close to singular")
+    abs_det = np.abs(det)
+    frobenius_norm_squared = np.sum(np.abs(matrix_2D) ** 2)
+    condition_number = np.inf if abs_det == 0 else frobenius_norm_squared / abs_det
+    if condition_number > 1e8:
+        log.warning(
+            f"Matrix is close to singular (condition number about "
+            f"{condition_number:.1e})"
+        )
     matrix_2D_inverse[0, 0] = matrix_2D[1, 1] / det
     matrix_2D_inverse[1, 1] = matrix_2D[0, 0] / det
     matrix_2D_inverse[0, 1] = -matrix_2D[0, 1] / det

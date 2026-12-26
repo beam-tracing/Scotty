@@ -1067,9 +1067,10 @@ class CircularFluxSurfaceField(CircularFieldBase):
         B_T = B_{T,axis} \frac{R_{axis}}{R},
 
     where :math:`r = \sqrt{(R - R_{axis})^2 + Z^2}` is the minor radius, so
-    :math:`\rho_{pol} = r/a`. The poloidal field is the gradient of the
-    dimensional flux :math:`\Psi = B_{p,a} a R_{axis} \psi_{pol} / 2` crossed with
-    :math:`\nabla \zeta`, so it is divergence-free and tangent to the flux surfaces.
+    :math:`\rho_{pol} = r/a`. The poloidal field is
+    :math:`\mathbf{B}_p = \nabla \zeta \times \nabla \Psi`, with the dimensional flux
+    :math:`\Psi = B_{p,a} a R_{axis} \psi_{pol} / 2`, so it is divergence-free and
+    tangent to the flux surfaces.
     In the large-aspect-ratio limit this is the field of a constant current
     density; at finite aspect ratio the toroidal current density varies as
     :math:`(1 + R_{axis}/R)/R`.
