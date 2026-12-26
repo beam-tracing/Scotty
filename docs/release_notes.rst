@@ -7,7 +7,9 @@ v4.1.0 (unreleased)
 Faster runs, and two options that are off by default: exact derivatives of H,
 and compiled ray and beam solves.
 With the defaults, `beam_me_up() <scotty.beam_me_up.beam_me_up>` traces the
-same beam as 4.0.1, to within the noise of a one-ulp input change. The new
+same beam as 4.0.1, to within the noise of a one-ulp input change. The integrals
+of the DBS analysis change: they now count the beam up to where it leaves the
+plasma, and nothing outside it (see "Changes"). The new
 options need the optional ``jax`` extra
 (``pip install scotty-beam-tracing[jax]``), which installs JAX and, on Python
 3.11 or later, equinox and diffrax 0.7 (the versions of JAX and equinox are not
@@ -46,6 +48,38 @@ New features
 Changes
 ~~~~~~~
 
+- The integrals along the beam in the DBS analysis (``int_filterfun_*_dl`` and
+  the others of `scotty.diagnostics.dbs.dbs_analysis`) change in default runs:
+
+  - They count only the plasma (psi <= ``poloidal_flux_enter``), with a partial
+    step where the beam crosses its edge. Before, they counted every output
+    point, also those in the vacuum that ``launch_flag="vacuum_numerical"``
+    traces.
+  - They go on to where the ray leaves the plasma. The output points stop one
+    step short of that, so a piece was missing, which shrank only as
+    1/``len_tau``. The integrand there is extrapolated linearly from the last
+    two points. Nothing is added to a ray that stops at a resonance.
+  - At a point inside the plasma with no density (n_e <= 1e-6, in units of
+    1e19 m\ :sup:`-3`), such as the entry point, ``filterfun_p`` is its limit at
+    zero density, not 0. Outside the plasma, ``filterfun_p`` and
+    ``filterfun_all`` are 0. The output ``e_hat`` is unchanged.
+
+  The integrals that a run with ``ray_tracing_flag=True`` has (of
+  ``filterfun_p``, ``filterfun_r`` and the model spectra) change in the same way.
+
+  New outputs are ``in_plasma`` in the DBS analysis (the points inside the
+  plasma), and ``tau_leave`` (the ``tau`` where the ray stops) and
+  ``left_plasma`` (whether it stopped because it left the plasma, rather than at
+  a resonance) in the solver output.
+
+  For the O-mode of DBS_synthetic at the default ``rtol`` and its 4002 output
+  points, ``int_filterfun_all_dl`` rises from 0.75128 to 0.75136 (by 1.1e-4 of
+  its value), and the integrals of the separate filter functions by 1.3e-4 to
+  6.6e-4. With 102 points ``int_filterfun_all_dl`` was 0.74820, and is now
+  0.75137. With ``launch_flag="vacuum_numerical"`` it rises by 1.6e-4 of its
+  value, and the integrals of ``filterfun_r``, ``_b`` and ``_m``, which counted
+  the vacuum, drop by 28 %, 56 % and 48 %. Those of the model spectra
+  ``delta_ne_sq_-10_3`` and ``delta_ne_sq_-13_3`` drop by 13 % and 6 %.
 - The finite-difference derivatives of H are taken as one batched call of
   the stencil, which makes a whole `beam_me_up` run of DBS_synthetic 1.8 times
   faster (2.9 times with ``launch_flag="vacuum_numerical"``), with results the

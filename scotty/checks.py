@@ -172,6 +172,10 @@ class Parameters:
     solver_nfev: int
     solver_duration: float
     tau_output: FloatArray
+    # tau where the ray stops, one step after the last output point, and whether it
+    # stopped where it leaves the plasma (or the field's grid), not at a resonance
+    tau_leave: float
+    left_plasma: bool
 
     # position vectors
     q_initial: FloatArray

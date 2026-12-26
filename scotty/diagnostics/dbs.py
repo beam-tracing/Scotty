@@ -11,7 +11,6 @@ from typing import Optional, Tuple
 
 import numpy as np
 from scipy import constants as const
-from scipy.integrate import trapezoid
 import xarray as xr
 
 from scotty.antenna.gaussian import find_waist
@@ -19,13 +18,97 @@ from scotty.checks import VALID_FIELDS
 from scotty.data_io import CARTESIAN_VECTOR_COMPONENTS
 from scotty.fun_general import (
     dot,
-    find_electron_mass,
     make_unit_vector_from_cross_product,
 )
 from scotty.hamiltonian import Hamiltonian
+from scotty.launch import POLARISATION_PROBE_DENSITY, _mode_polarisations
 from scotty.profile_fit import ProfileFitLike
 
 log = logging.getLogger(__name__)
+
+
+def plasma_trapezoid_terms(y, x, psi, psi_enter):
+    """The trapezoid terms of the integral of ``y`` over ``x``, counting only
+    the plasma, psi <= ``psi_enter`` (no turbulence in vacuum). A step with
+    one end outside counts from the edge, found by interpolating psi linearly
+    across the step (psi is smooth there, unlike n_e, which is clipped at 0
+    outside and may be flat at the edge), with ``y`` interpolated linearly
+    to the edge. The integral then stays second order and continuous as
+    points cross the edge (a mask of whole steps would make it first order
+    and jump as a point crosses). The edge is the one the ray solve stops at
+    (tau_leave). Returns one term per step"""
+    y_a, y_b, p_a, p_b = y[:-1], y[1:], psi[:-1], psi[1:]
+    dx = x[1:] - x[:-1]
+    in_a, in_b = p_a <= psi_enter, p_b <= psi_enter
+    crossing = in_a != in_b
+    dp = np.where(crossing, p_b - p_a, 1.0)
+    # Where along the step (0 at a, 1 at b) psi reaches psi_enter
+    t = np.clip(np.where(crossing, (psi_enter - p_a) / dp, 0.0), 0.0, 1.0)
+    y_edge = y_a + t * (y_b - y_a)
+    whole = 0.5 * (y_a + y_b) * dx
+    enter = 0.5 * (y_edge + y_b) * (1 - t) * dx
+    leave = 0.5 * (y_a + y_edge) * t * dx
+    return np.where(
+        in_a & in_b,
+        whole,
+        np.where(in_b & ~in_a, enter, np.where(in_a & ~in_b, leave, 0.0)),
+    )
+
+
+def integral_along_ray(integrand, path_length, psi, psi_enter, end_dl):
+    """The integral of ``integrand`` over ``path_length`` along the ray,
+    counting only the plasma (`plasma_trapezoid_terms`), plus the end slab of
+    length ``end_dl`` beyond the last point when that point is inside the
+    plasma (psi <= ``psi_enter``). Over the slab the integrand is
+    extrapolated linearly in the path length from the last two points, and
+    clamped at 0 (the filter functions and spectra are not negative)."""
+    integrand = np.asarray(integrand)
+    result = float(
+        np.sum(plasma_trapezoid_terms(integrand, path_length, psi, psi_enter))
+    )
+    if end_dl > 0 and len(integrand) > 1 and psi[-1] <= psi_enter:
+        slope = (integrand[-1] - integrand[-2]) / (path_length[-1] - path_length[-2])
+        at_leave = max(integrand[-1] + slope * end_dl, 0.0)
+        result = result + 0.5 * (integrand[-1] + at_leave) * end_dl
+    return result
+
+
+def _zero_density_polarisation(analysis, e_hat, angular_frequency, inside):
+    """`e_hat` with its points at or below `POLARISATION_PROBE_DENSITY`
+    replaced by the zero-density limit of the beam's mode, if they are inside the
+    plasma (``inside``) or next to a point that is: the integrals use no others.
+
+    At zero density the O- and X-modes are degenerate, so the eigenvector in
+    `analysis` there (for example at the last output point, where the beam
+    leaves the plasma) is any vector transverse to K. Each root's
+    polarisation still tends to a distinct limit (`_mode_polarisations`);
+    take the one nearest, in |e1* . e2|, the polarisation at the nearest point
+    above the probe density (the beam's own mode). If there is no such point,
+    `e_hat` is returned unchanged.
+    """
+    n_e = np.asarray(analysis["electron_density"][()])
+    used = inside.copy()
+    used[1:] |= inside[:-1]
+    used[:-1] |= inside[1:]
+    low = np.flatnonzero(used & (n_e <= POLARISATION_PROBE_DENSITY))
+    high = np.flatnonzero(n_e > POLARISATION_PROBE_DENSITY)
+    if low.size == 0 or high.size == 0:
+        return e_hat
+    B_magnitude = np.asarray(analysis["B_magnitude"][()])
+    theta_m = np.asarray(analysis["theta_m"][()])
+    temperature = analysis.get("electron_temperature")
+    e_hat = e_hat.copy()
+    for i in low:
+        j = high[np.argmin(np.abs(high - i))]
+        limits = _mode_polarisations(
+            angular_frequency,
+            float(B_magnitude[i]),
+            float(theta_m[i]),
+            float(n_e[i]),
+            None if temperature is None else float(temperature[()][i]),
+        )
+        e_hat[i] = max(limits.values(), key=lambda e: abs(np.vdot(e_hat[j], e)))
+    return e_hat
 
 
 def dbs_analysis(
@@ -63,6 +146,30 @@ def dbs_analysis(
     len_tau = len(tau)
     beam_path_length = np.array(analysis["beam_path_length"][()])
     dbs_analysis_dict = {}
+
+    # The output points stop one step short of tau_leave, where the ray stops, so
+    # a trapezoid over them converges only at first order in the step if the
+    # integrand is still large there. Each integral along the ray therefore adds
+    # the end slab from tau[-1] to tau_leave, of length |g| dtau with |g| at the
+    # last point, if the ray left the plasma there. Not at a resonance, where
+    # the integrand is not bounded
+    end_slab_dl = 0.0
+    if bool(solver_output["left_plasma"][()]):
+        end_slab_dtau = float(solver_output["tau_leave"][()]) - tau[-1]
+        end_slab_dl = float(np.array(analysis["g_magnitude"][()])[-1]) * end_slab_dtau
+
+    # No turbulence in vacuum: the integrals count only the plasma, psi <=
+    # poloidal_flux_enter, from the edge. `in_plasma` marks the points inside;
+    # it is not the integrals' weights (a step across the edge counts in part)
+    psi_path = np.asarray(analysis["polflux"][()])
+    psi_enter = float(inputs["poloidal_flux_enter"][()])
+    inside = psi_path <= psi_enter
+    dbs_analysis_dict["in_plasma"] = (["tau"], inside)
+
+    def integral_dl(integrand):
+        return integral_along_ray(
+            integrand, beam_path_length, psi_path, psi_enter, end_slab_dl
+        )
 
     ##################################################
     log.debug("Find cos(theta) and d(theta)/d(tau)")
@@ -192,45 +299,38 @@ def dbs_analysis(
     ##################################################
 
     zero = np.zeros(len_tau, dtype=np.float64)
-    epsilon_para = np.array(analysis["epsilon_para"][()])
-    epsilon_perp = np.array(analysis["epsilon_perp"][()])
-    epsilon_g = np.array(analysis["epsilon_g"][()])
     e_hat = np.array(analysis["e_hat"][()])
-    e_hat_conj = np.conjugate(e_hat)
-    n_e = np.array(analysis["electron_density"][()])
     w_launch = hamiltonian.angular_frequency
-    temperature = analysis.get("electron_temperature")
-    if temperature is not None:
-        # a plain array, like the inputs above, so that filterfun_p is not a DataArray
-        temperature = np.array(temperature[()])
+    e_hat = _zero_density_polarisation(analysis, e_hat, w_launch, inside)
+    e_hat_conj = np.conjugate(e_hat)
 
-    # equilibrium dielectric tensor - identity matrix, i.e.
-    # \bm{\epsilon}_{eq} - \bm{1}
-    epsilon_minus_identity = np.block(
+    # filterfun_p = (Omega^2 epsilon_0 m_e / e^2)^2 |e* . (epsilon - 1) . e|^2 / n_e^2.
+    # epsilon - 1 is (Omega_pe^2 / Omega^2) times a tensor C that depends on
+    # Omega_ce / Omega but not on n_e (with the same relativistic m_e in
+    # Omega_pe and Omega_ce). The prefactor cancels Omega_pe^2 / Omega^2
+    # exactly, so filterfun_p = |e* . C . e|^2, finite as n_e -> 0 (where the
+    # beam leaves the plasma). Computing it from C avoids dividing one small
+    # number by another, and gives the right value at n_e = 0
+    omega_ce_ratio = np.array(analysis["normalised_omega_ce"][()])  # Omega_ce / Omega
+    one_minus_ratio2 = 1 - omega_ce_ratio**2
+    C_11 = -1 / one_minus_ratio2
+    C_12 = -omega_ce_ratio / one_minus_ratio2  # epsilon_12 / (Omega_pe^2 / Omega^2)
+    C_bb = -np.ones_like(omega_ce_ratio)
+    C = np.block(
         [
-            [[epsilon_perp], [1j * epsilon_g], [zero]],
-            [[-1j * epsilon_g], [epsilon_perp], [zero]],
-            [[zero], [zero], [epsilon_para]],
+            [[C_11], [1j * C_12], [zero]],
+            [[-1j * C_12], [C_11], [zero]],
+            [[zero], [zero], [C_bb]],
         ]
-    ).T - np.eye(3)
-
-    # Avoids dividing a small number by another small number,
-    # leading to a big number because of numerical errors or something
-    filterfun_p_unnormalised = np.divide(
-        np.abs(dot(e_hat_conj, dot(epsilon_minus_identity, e_hat))) ** 2,
-        (n_e * 1e19) ** 2,
-        out=np.zeros_like(n_e),
-        where=(n_e > 1e-6),
-    )
-
-    filterfun_p = (
-        w_launch**2 * const.epsilon_0 * find_electron_mass(temperature) / const.e**2
-    ) ** 2 * filterfun_p_unnormalised
+    ).T
+    filterfun_p = np.abs(dot(e_hat_conj, dot(C, e_hat))) ** 2
 
     dbs_analysis_dict.update(
         {
-            "filterfun_p": (["tau"], filterfun_p),
-            "int_filterfun_p_dl": ([], trapezoid(filterfun_p, beam_path_length)),
+            # 0 outside the plasma. The integrals take it unmasked, for the steps across
+            # the edge
+            "filterfun_p": (["tau"], np.where(inside, filterfun_p, 0.0)),
+            "int_filterfun_p_dl": ([], integral_dl(filterfun_p)),
         }
     )
 
@@ -246,7 +346,7 @@ def dbs_analysis(
     dbs_analysis_dict.update(
         {
             "filterfun_r": (["tau"], filterfun_r),
-            "int_filterfun_r_dl": ([], trapezoid(filterfun_r, beam_path_length)),
+            "int_filterfun_r_dl": ([], integral_dl(filterfun_r)),
         }
     )
 
@@ -279,7 +379,7 @@ def dbs_analysis(
                 "det_Im_Psi_w": (["tau"], det_Im_Psi_w),
                 "beam_waist": beam_waist,
                 "filterfun_b": (["tau"], filterfun_b),
-                "int_filterfun_b_dl": ([], trapezoid(filterfun_b, beam_path_length)),
+                "int_filterfun_b_dl": ([], integral_dl(filterfun_b)),
             }
         )
 
@@ -307,7 +407,7 @@ def dbs_analysis(
             {
                 "delta_theta_m": (["tau"], delta_theta_m),
                 "filterfun_m": (["tau"], filterfun_m),
-                "int_filterfun_m_dl": ([], trapezoid(filterfun_m, beam_path_length)),
+                "int_filterfun_m_dl": ([], integral_dl(filterfun_m)),
             }
         )
 
@@ -335,10 +435,7 @@ def dbs_analysis(
         {
             "spectrum_power_laws": spectrum_power_laws,
             **{f"{k}": (["tau"], v) for k, v in delta_ne_sq.items()},
-            **{
-                f"int_{k}_dl": ([], trapezoid(v, beam_path_length))
-                for k, v in delta_ne_sq.items()
-            },
+            **{f"int_{k}_dl": ([], integral_dl(v)) for k, v in delta_ne_sq.items()},
         }
     )
 
@@ -356,10 +453,10 @@ def dbs_analysis(
 
         dbs_analysis_dict.update(
             {
-                "filterfun_all": (["tau"], filterfun_all),
+                "filterfun_all": (["tau"], np.where(inside, filterfun_all, 0.0)),
                 "int_filterfun_all_dl": (
                     [],
-                    trapezoid(filterfun_all, beam_path_length),
+                    integral_dl(filterfun_all),
                 ),
             }
         )

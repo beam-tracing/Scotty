@@ -56,11 +56,17 @@ def test_filterfun_all_is_an_array_with_its_own_integral(beam_run):
         axis=0,
     )
     np.testing.assert_allclose(filterfun_all, product, rtol=1e-12)
-    np.testing.assert_allclose(
-        dbs["int_filterfun_all_dl"].values,
-        trapezoid(filterfun_all, length),
-        rtol=1e-12,
+    # The integral is of this array: over the plasma, plus the end slab to
+    # tau_leave, as the ray left the plasma (the slab's numerics are tested on
+    # analytic cases in test_exit_point.py). The slab is about F_end x dl:
+    # positive, and small next to the whole
+    assert bool(beam_run["solver"]["left_plasma"])
+    dl = float(beam_run["beam"]["g_magnitude"].values[-1]) * (
+        float(beam_run["solver"]["tau_leave"]) - beam_run["solver"]["tau"].values[-1]
     )
+    slab = float(dbs["int_filterfun_all_dl"]) - trapezoid(filterfun_all, length)
+    assert dl > 0
+    assert 0.5 * filterfun_all[-1] * dl < slab < 1.5 * filterfun_all[-1] * dl
 
 
 def test_d_xhat_d_tau_keeps_vector_and_scalar(beam_run):

@@ -33,7 +33,9 @@ groups:
     ``len_tau - 1`` points. If :math:`|K|` has no minimum inside the ray,
     as for a plasma launch moving outwards, the added point lies at one end,
     almost on top of an existing one (about ``atol`` away in :math:`\tau`). ``beam`` and ``diagnostics/dbs`` use the same
-    :math:`\tau`.
+    :math:`\tau`. ``tau_leave`` is the :math:`\tau` where the ray stops, and
+    ``left_plasma`` says whether it stopped there because it left the plasma,
+    rather than at a resonance.
 
 ``beam``
     The beam along the ray (`scotty.analysis.basic_analysis`): the beam
@@ -48,7 +50,9 @@ groups:
     Doppler backscattering (`scotty.diagnostics.dbs.dbs_analysis`): the
     backscattered wavenumbers (``k_perp1_bs``, ``k_perp2_bs``), the filter
     functions (``filterfun_*``) and their integrals along the beam, and a
-    model turbulence spectrum (``delta_ne_sq_*``). With
+    model turbulence spectrum (``delta_ne_sq_*``). ``in_plasma`` marks the
+    points inside the plasma. The integrals count only the plasma, and go on
+    from the last output point to ``tau_leave`` if the ray left the plasma. With
     ``dbs_analysis_flag=False`` there is no ``diagnostics/dbs`` group, and
     the variables of ``beam`` that the DBS analysis computes
     (`scotty.data_io.BEAM_FROM_DBS`) are left out too.

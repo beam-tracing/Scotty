@@ -557,7 +557,7 @@ def test_upper_hybrid_stop_matches_scipy(flag):
                 call()
             out[method] = float(str(excinfo.value).split("tau = ")[1].split(",")[0])
         else:
-            status, nfev, duration, tau, qK = call()
+            status, _, _, tau, _, _, qK = call()
             assert status == 1
             out[method] = tau
             UH_end = _find_UH_ratio(qK[:3, -2], h.angular_frequency, h.field, h)
@@ -583,7 +583,7 @@ def _both_solvers(h, q, K, psi_enter, X_mode, rtol=1e-6, **flags):
     same output points, to ``rtol`` of tau_end. Returns SciPy's (tau, qK)"""
     out = {}
     for method in ("scipy", "diffrax"):
-        status, nfev, duration, tau, qK = ray_tracing(
+        status, _, _, tau, _, _, qK = ray_tracing(
             q,
             K,
             psi_enter,
