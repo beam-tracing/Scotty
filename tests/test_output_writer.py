@@ -7,7 +7,15 @@ with the beam analysis only, with neither, and Cartesian), and for a tree
 with what `beam_me_up` doesn't make yet (bools, dates, strings, a nested
 group, a coordinate no variable carries)"""
 
+import contextlib
+import errno
+import io
 import os
+import shutil
+import subprocess
+import sys
+import types
+import uuid
 
 import h5py
 import numpy as np
@@ -17,6 +25,33 @@ import xarray as xr
 from scotty.beam_me_up import beam_me_up
 from scotty.data_io import write_output_tree
 from scotty.init_bruv import get_parameters_for_Scotty
+
+needs_the_fast_writer = pytest.mark.skipif(
+    tuple(int(n) for n in xr.__version__.split(".")[:2]) < (2025, 9),
+    reason="the fast writer needs xarray 2025.9 or later",
+)
+
+ROUTES = ["on the disk", "in memory"]
+
+
+def _set_route(monkeypatch, route):
+    """Where HDF5 writes, on every system: by default it is in memory on
+    Windows only"""
+    import scotty.data_io as data_io
+
+    monkeypatch.setattr(data_io, "WRITE_IN_MEMORY", route == "in memory", raising=False)
+
+
+@pytest.fixture(params=ROUTES)
+def route(request, monkeypatch):
+    _set_route(monkeypatch, request.param)
+    return request.param
+
+
+@pytest.fixture
+def in_memory(monkeypatch):
+    _set_route(monkeypatch, "in memory")
+
 
 # ------------------------------------------------------------------ the trees
 
@@ -98,8 +133,9 @@ SHAPES = ["both", "beam", "none", "cartesian", "edge", "runs"]
 
 
 @pytest.fixture(scope="module", params=SHAPES)
-def files(request, tmp_path_factory):
-    """The tree written by xarray (``A``) and by `write_output_tree` (``B``)"""
+def written(request, tmp_path_factory):
+    """The tree, written by xarray (``A``) and by `write_output_tree` on each
+    route"""
     path = tmp_path_factory.mktemp(request.param)
     make = {
         "both": lambda: _synthetic(path),
@@ -110,10 +146,21 @@ def files(request, tmp_path_factory):
         "runs": lambda: _runs(path),
     }[request.param]
     dt = make()
-    a, b = path / "A.h5", path / "B.h5"
-    dt.to_netcdf(a, engine="h5netcdf", invalid_netcdf=True)
-    write_output_tree(dt, b)
-    return dt, a, b
+    paths = {"A": path / "A.h5"}
+    dt.to_netcdf(paths["A"], engine="h5netcdf", invalid_netcdf=True)
+    for i, route in enumerate(ROUTES):
+        paths[route] = path / f"B{i}.h5"
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            _set_route(monkeypatch, route)
+            write_output_tree(dt, paths[route])
+    return dt, paths
+
+
+@pytest.fixture(params=ROUTES)
+def files(request, written):
+    """The tree, xarray's file and `write_output_tree`'s"""
+    dt, paths = written
+    return dt, paths["A"], paths[request.param]
 
 
 # --------------------------------------------------------------- HDF5 level
@@ -371,24 +418,35 @@ def test_without_get_child_store_it_uses_to_netcdf(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_a_failed_write_leaves_the_old_file(tmp_path, monkeypatch):
+@needs_the_fast_writer
+@pytest.mark.parametrize("removable", [True, False])
+def test_a_failed_write_leaves_the_old_file(
+    tmp_path, monkeypatch, in_memory, removable
+):
+    """The disk's own error is raised, even if the half-written file can't be
+    removed (on Windows, while another program has it open)"""
     import scotty.data_io as data_io
 
     path = tmp_path / "out.h5"
     path.write_bytes(b"old")
 
-    def fail(dt, partial):
-        with open(partial, "wb") as f:
-            f.write(b"half")
-        raise OSError("disk full")
+    class FullDisk(io.FileIO):
+        def write(self, data):
+            super().write(data[:4])
+            raise OSError(errno.ENOSPC, "disk full")
 
-    monkeypatch.setattr(data_io, "_has_child_stores", lambda: True)
-    monkeypatch.setattr(data_io, "_write_groups", fail)
-    dt = xr.DataTree.from_dict({"g": xr.Dataset({"x": (("t",), np.arange(3.0))})})
-    with pytest.raises(OSError, match="disk full"):
-        write_output_tree(dt, path)
+    def refuse(name):
+        raise PermissionError(errno.EACCES, "in use", name)
+
+    monkeypatch.setattr(data_io, "open", FullDisk, raising=False)
+    if not removable:
+        monkeypatch.setattr(os, "remove", refuse)
+    with pytest.raises(OSError, match="disk full") as raised:
+        write_output_tree(_small_tree(), path)
+    assert raised.value.errno == errno.ENOSPC
     assert path.read_bytes() == b"old"
-    assert [p.name for p in tmp_path.iterdir()] == ["out.h5"]
+    left = [p.name for p in tmp_path.iterdir() if p != path]
+    assert len(left) == (0 if removable else 1)
 
 
 def test_a_tilde_path_is_expanded(tmp_path, monkeypatch):
@@ -400,15 +458,14 @@ def test_a_tilde_path_is_expanded(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("fast", [True, False])
-def test_a_failed_hand_over_leaves_the_old_file(tmp_path, monkeypatch, fast):
+def test_a_failed_hand_over_leaves_the_old_file(tmp_path, monkeypatch, route, fast):
     import scotty.data_io as data_io
 
     path = tmp_path / "out.h5"
     path.write_bytes(b"old")
 
-    def fail(dt, partial):
-        with open(partial, "wb") as f:
-            f.write(b"half")
+    def fail(dt, path_or_file):
+        _write_half(path_or_file)
         raise RuntimeError("bad encoding")
 
     monkeypatch.setattr(data_io, "_has_child_stores", lambda: fast)
@@ -421,74 +478,383 @@ def test_a_failed_hand_over_leaves_the_old_file(tmp_path, monkeypatch, fast):
     assert [p.name for p in tmp_path.iterdir()] == ["out.h5"]
 
 
-def test_a_failed_rename_leaves_no_temporary_file(tmp_path):
+def test_a_failed_rename_leaves_the_complete_file(tmp_path, monkeypatch):
+    """Under its temporary name, which the error gives. Here the name is a
+    folder's"""
+    import scotty.data_io as data_io
+
+    monkeypatch.setattr(data_io, "RENAME_PATIENCE", 0.1, raising=False)
     folder = tmp_path / "out.h5"
     folder.mkdir()
     (folder / "inside").write_bytes(b"x")
-    dt = xr.DataTree.from_dict({"g": xr.Dataset({"x": (("t",), np.arange(3.0))})})
-    with pytest.raises(OSError):
-        write_output_tree(dt, folder)
+    with pytest.raises(OSError, match="complete") as raised:
+        write_output_tree(_small_tree(), folder)
+    (left,) = tmp_path.glob("*.partial")
+    assert raised.value.filename == str(left) and left.name in str(raised.value)
+    assert raised.value.filename2 == str(folder)
+    _small_tree().to_netcdf(tmp_path / "A.h5", engine="h5netcdf", invalid_netcdf=True)
+    _assert_same(_describe(tmp_path / "A.h5"), _describe(left))
+    assert [p.name for p in folder.iterdir()] == ["inside"]
+
+
+def test_a_refused_rename_is_tried_again(tmp_path, monkeypatch):
+    rename, tries = os.replace, []
+
+    def busy(source, target):
+        tries.append(source)
+        if len(tries) < 4:
+            raise PermissionError(errno.EACCES, "in use")
+        rename(source, target)
+
+    monkeypatch.setattr(os, "replace", busy)
+    write_output_tree(_small_tree(), tmp_path / "out.h5")
+    assert len(tries) == 4
     assert [p.name for p in tmp_path.iterdir()] == ["out.h5"]
+
+
+def test_a_refused_rename_is_given_up_after_5_s(tmp_path, monkeypatch):
+    import scotty.data_io as data_io
+
+    class Clock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += seconds
+
+    def busy(source, target):
+        raise PermissionError(errno.EACCES, "in use")
+
+    clock = Clock()
+    monkeypatch.setattr(data_io, "time", clock, raising=False)
+    monkeypatch.setattr(os, "replace", busy)
+    path = tmp_path / "out.h5"
+    path.write_bytes(b"old")
+    with pytest.raises(OSError, match="complete") as raised:
+        write_output_tree(_small_tree(), path)
+    assert 5.0 <= clock.now < 5.2
+    assert raised.value.errno == errno.EACCES and path.read_bytes() == b"old"
+    with xr.open_datatree(raised.value.filename, engine="h5netcdf") as got:
+        xr.testing.assert_identical(got.load(), _small_tree())
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_file_with_the_same_temporary_name_is_left_alone(
+    tmp_path, monkeypatch, route, fails
+):
+    """It could be the complete output that an earlier rename left"""
+    import scotty.data_io as data_io
+
+    def fail(*args):
+        raise RuntimeError("bad encoding")
+
+    names = iter([uuid.UUID(letter * 32) for letter in "aab"])
+    # (not `uuid.uuid4` itself, which xarray uses too)
+    fake = types.SimpleNamespace(uuid4=lambda: next(names))
+    monkeypatch.setattr(data_io, "uuid", fake, raising=False)
+    earlier = tmp_path / ("a" * 8 + ".partial")
+    earlier.write_bytes(b"an earlier output")
+    dt = _small_tree()
+    if fails:
+        dt["g"]["x"].encoding = {"zlib": True}
+        monkeypatch.setattr(data_io, "_to_netcdf", fail)
+        with pytest.raises(RuntimeError, match="bad encoding"):
+            write_output_tree(dt, tmp_path / "out.h5")
+    else:
+        write_output_tree(dt, tmp_path / "out.h5")
+    assert next(names, None) is None
+    assert earlier.read_bytes() == b"an earlier output"
+    left = {p.name for p in tmp_path.iterdir()} - {earlier.name}
+    assert left == (set() if fails else {"out.h5"})
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses the rename")
+def test_the_old_file_is_replaced_once_another_program_closes_it(tmp_path, monkeypatch):
+    """A refused rename is tried again, here with the refusal made by Windows"""
+    path = tmp_path / "out.h5"
+    path.write_bytes(b"old")
+    other_program = open(path, "rb")
+    rename, refused = os.replace, []
+
+    def close_after_a_refusal(source, target):
+        try:
+            rename(source, target)
+        except PermissionError:
+            refused.append(source)
+            other_program.close()
+            raise
+
+    monkeypatch.setattr(os, "replace", close_after_a_refusal)
+    write_output_tree(_small_tree(), path)
+    assert len(refused) == 1
+    with xr.open_datatree(path, engine="h5netcdf") as got:
+        xr.testing.assert_identical(got.load(), _small_tree())
+
+
+@contextlib.contextmanager
+def _what_hdf5_is_given(monkeypatch, refuse=None):
+    """The files that h5py is asked to open, meanwhile, as a list of "a path"
+    and "a file object". ``refuse``, an error, is raised for the latter"""
+    real, given = h5py.File.__init__, []
+
+    def note(self, name, *args, **kwargs):
+        # (h5py also makes a `File` from the id of one that is open)
+        if isinstance(name, (str, bytes, os.PathLike)):
+            given.append("a path")
+        elif hasattr(name, "write"):
+            given.append("a file object")
+            if refuse is not None:
+                raise refuse
+        real(self, name, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(h5py.File, "__init__", note)
+        yield given
+
+
+@needs_the_fast_writer
+def test_hdf5_writes_in_memory_on_windows_only(tmp_path, monkeypatch):
+    """The other systems don't need it on their own drives, and Linux may promise memory that it
+    doesn't have, so asking for it first would not protect the run there"""
+    with _what_hdf5_is_given(monkeypatch) as given:
+        write_output_tree(_small_tree(), tmp_path / "out.h5")
+    assert set(given) == {"a file object" if os.name == "nt" else "a path"}
+
+
+@needs_the_fast_writer
+@pytest.mark.parametrize("encoding", [{}, {"zlib": True}])
+def test_hdf5_writes_where_it_is_told(tmp_path, monkeypatch, route, encoding):
+    """By the fast writer or, for an encoding it can't write, by ``to_netcdf``.
+    In memory no file on the disk is opened: Windows may not let HDF5 close one
+    (the next test)"""
+    dt = _small_tree()
+    dt["g"]["x"].encoding = encoding
+    with _what_hdf5_is_given(monkeypatch) as given:
+        write_output_tree(dt, tmp_path / "out.h5")
+    assert set(given) == {"a file object" if route == "in memory" else "a path"}
+
+
+# Another program, played by this one: whenever HDF5 closes a file on the disk,
+# the file is mapped into memory, and stays so. HDF5 has to shorten the file of
+# this tree when it closes it
+MAPPED_AT_THE_CLOSE = """
+import mmap, os, sys
+import h5py
+import numpy as np
+import xarray as xr
+from scotty.data_io import write_output_tree
+
+close, maps = h5py.File.close, []
+
+def close_while_mapped(self):
+    if self.id.valid and os.path.isfile(self.filename):
+        self.flush()
+        with open(self.filename, "rb") as file:
+            maps.append(mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ))
+    close(self)
+
+h5py.File.close = close_while_mapped
+variables = {f"v{i}": (("t",), i + np.arange(30.0)) for i in range(40)}
+dt = xr.DataTree.from_dict({"g": xr.Dataset(variables)})
+write_output_tree(dt, sys.argv[1])
+print("written")
+"""
+
+
+@needs_the_fast_writer
+@pytest.mark.skipif(os.name != "nt", reason="only Windows refuses to shorten it")
+def test_a_file_mapped_by_another_program_does_not_crash_python(tmp_path):
+    """In a child process, since a failed close can end Python with an access
+    violation, which no ``except`` catches"""
+    path = tmp_path / "out.h5"
+    run = subprocess.run(
+        [sys.executable, "-c", MAPPED_AT_THE_CLOSE, str(path)],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, f"exit code {run.returncode:#x}: {run.stderr[-2000:]}"
+    assert run.stdout.split() == ["written"]
+    with xr.open_datatree(path, engine="h5netcdf") as got:
+        assert got["g"].sizes == {"t": 30} and len(got["g"].data_vars) == 40
+    assert [p.name for p in tmp_path.iterdir()] == ["out.h5"]
+
+
+@needs_the_fast_writer
+@pytest.mark.parametrize("missing", ["when asked for", "while writing"])
+def test_with_too_little_memory_the_file_is_written_on_the_disk(
+    tmp_path, monkeypatch, in_memory, missing
+):
+    """By the fast writer too. If memory ran out while HDF5 wrote in it, Python
+    could crash"""
+    import scotty.data_io as data_io
+
+    write_groups = data_io._write_groups
+
+    reached = []
+
+    def none_left(size):
+        reached.append(size)
+        raise MemoryError
+
+    def none_left_in_memory(dt, file):
+        if isinstance(file, io.BytesIO):
+            file.write(b"half")
+            reached.append(file)
+            raise MemoryError
+        write_groups(dt, file)
+
+    if missing == "when asked for":
+        monkeypatch.setattr(data_io, "bytes", none_left, raising=False)
+    else:
+        monkeypatch.setattr(data_io, "_write_groups", none_left_in_memory)
+    handed_over = []
+    monkeypatch.setattr(data_io, "_to_netcdf", lambda *args: handed_over.append(args))
+    dt = _small_tree()
+    dt.to_netcdf(tmp_path / "A.h5", engine="h5netcdf", invalid_netcdf=True)
+    with _what_hdf5_is_given(monkeypatch) as given:
+        write_output_tree(dt, tmp_path / "B.h5")
+    assert len(reached) == 1
+    assert set(given) == {"a path"} and not handed_over
+    _assert_same(_describe(tmp_path / "A.h5"), _describe(tmp_path / "B.h5"))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["A.h5", "B.h5"]
+
+
+@needs_the_fast_writer
+def test_the_memory_asked_for(tmp_path, monkeypatch, in_memory):
+    """Three times the size of the arrays plus 16 MiB, before HDF5 is given
+    anything"""
+    import scotty.data_io as data_io
+
+    asked = []
+    monkeypatch.setattr(
+        data_io, "bytes", lambda n: asked.append((n, list(given))), raising=False
+    )
+    dt = xr.DataTree.from_dict({"g": xr.Dataset({"x": (("t",), np.zeros(10**6))})})
+    with _what_hdf5_is_given(monkeypatch) as given:
+        write_output_tree(dt, tmp_path / "out.h5")
+    assert asked == [(24_000_000 + 2**24, [])] and given
+
+
+@needs_the_fast_writer
+@pytest.mark.parametrize("encoding", [{}, {"zlib": True}])
+@pytest.mark.parametrize("error", [TypeError, OSError, MemoryError])
+def test_the_disk_is_tried_last(
+    tmp_path, monkeypatch, caplog, in_memory, error, encoding
+):
+    """If writing in memory fails, by the fast writer and by ``to_netcdf``, so
+    that a finished run's output isn't lost where the disk would do"""
+    dt = _small_tree()
+    dt["g"]["x"].encoding = encoding
+    dt.to_netcdf(tmp_path / "A.h5", engine="h5netcdf", invalid_netcdf=True)
+    with (
+        caplog.at_level("WARNING", logger="scotty.data_io"),
+        _what_hdf5_is_given(monkeypatch, refuse=error("not in memory")) as given,
+    ):
+        write_output_tree(dt, tmp_path / "B.h5")
+    assert given[0] == "a file object" and given[-1] == "a path"
+    assert ("writing it on the disk" in caplog.text) == (error is not MemoryError)
+    _assert_same(_describe(tmp_path / "A.h5"), _describe(tmp_path / "B.h5"))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["A.h5", "B.h5"]
+
+
+def test_a_drive_that_refuses_permissions_still_gets_the_file(tmp_path, monkeypatch):
+    """The earlier file's permissions can't be copied on some mounted drives"""
+
+    def refuse(source, target):
+        raise PermissionError(errno.EPERM, "Operation not permitted", target)
+
+    path = tmp_path / "out.h5"
+    path.write_bytes(b"old")
+    monkeypatch.setattr(shutil, "copymode", refuse)
+    write_output_tree(_small_tree(), path)
+    with xr.open_datatree(path, engine="h5netcdf") as got:
+        xr.testing.assert_identical(got.load(), _small_tree())
+    assert [p.name for p in tmp_path.iterdir()] == ["out.h5"]
+
+
+def _write_half(path_or_file):
+    if isinstance(path_or_file, io.BytesIO):
+        path_or_file.write(b"half")
+    else:
+        with open(path_or_file, "wb") as f:
+            f.write(b"half")
 
 
 def _small_tree():
     return xr.DataTree.from_dict({"g": xr.Dataset({"x": (("t",), np.arange(3.0))})})
 
 
-def test_the_fast_writer_is_used(tmp_path, monkeypatch):
+@needs_the_fast_writer
+def test_the_fast_writer_is_used(tmp_path, monkeypatch, route):
     """Where xarray has what it needs, a run's output is not handed over: the
     comparisons above would otherwise compare ``to_netcdf`` with itself"""
     import scotty.data_io as data_io
 
-    if tuple(int(n) for n in xr.__version__.split(".")[:2]) < (2025, 9):
-        pytest.skip("the fast writer needs xarray 2025.9 or later")
+    # (an error raised here instead would be caught, and the other route tried)
+    write_groups, to_netcdf, done = data_io._write_groups, data_io._to_netcdf, []
 
-    def not_this(dt, path):
-        raise AssertionError("handed over to to_netcdf")
+    def note(dt, file):
+        write_groups(dt, file)
+        done.append("in memory" if isinstance(file, io.BytesIO) else "on the disk")
 
-    monkeypatch.setattr(data_io, "_to_netcdf", not_this)
+    def note_hand_over(dt, file):
+        done.append("handed over")
+        to_netcdf(dt, file)
+
+    monkeypatch.setattr(data_io, "_write_groups", note)
+    monkeypatch.setattr(data_io, "_to_netcdf", note_hand_over)
     _synthetic(tmp_path)
+    assert done == [route]
 
 
+@needs_the_fast_writer
+@pytest.mark.parametrize("error", [AttributeError, OSError])
 @pytest.mark.parametrize("where", ["_write_groups", "_has_child_stores"])
-def test_an_unforeseen_failure_is_handed_over(tmp_path, monkeypatch, caplog, where):
-    """With a warning, and the file is ``to_netcdf``'s: a failure while
-    writing, or in looking for what xarray has"""
+def test_an_unforeseen_failure_is_handed_over(
+    tmp_path, monkeypatch, caplog, route, where, error
+):
+    """With a warning, and the file is ``to_netcdf``'s, on the same route: a
+    failure while writing, or in looking for what xarray has. h5py raises
+    OSError also where the disk isn't at fault"""
     import scotty.data_io as data_io
 
     def fail(*args):
         if args:
-            with open(args[1], "wb") as f:
-                f.write(b"half")
-        raise AttributeError("no such method")
+            _write_half(args[1])
+        raise error("no such method")
 
-    monkeypatch.setattr(data_io, "_has_child_stores", lambda: True)
     monkeypatch.setattr(data_io, where, fail)
     dt = _small_tree()
     dt.to_netcdf(tmp_path / "A.h5", engine="h5netcdf", invalid_netcdf=True)
-    with caplog.at_level("WARNING", logger="scotty.data_io"):
+    with (
+        caplog.at_level("WARNING", logger="scotty.data_io"),
+        _what_hdf5_is_given(monkeypatch) as given,
+    ):
         write_output_tree(dt, tmp_path / "B.h5")
     assert "no such method" in caplog.text
+    assert set(given) == {"a file object" if route == "in memory" else "a path"}
     _assert_same(_describe(tmp_path / "A.h5"), _describe(tmp_path / "B.h5"))
     assert sorted(p.name for p in tmp_path.iterdir()) == ["A.h5", "B.h5"]
 
 
-def test_a_folder_that_refuses_the_file_fails_at_once(tmp_path, monkeypatch):
+@needs_the_fast_writer
+def test_a_folder_that_refuses_the_file_fails_at_once(tmp_path, monkeypatch, route):
     """The file is tried once (`tempfile.mkstemp` tries again without end on
     Windows), and the error is passed on"""
     import scotty.data_io as data_io
 
     tried = []
 
-    def refuse(dt, partial):
-        # The file is made by the writer itself, and not before it
-        assert not os.path.exists(partial)
-        tried.append(partial)
-        raise PermissionError("no write access")
+    def refuse(name, mode):
+        # The file is made here, and not before
+        assert not os.path.exists(name)
+        tried.append(name)
+        raise PermissionError(errno.EACCES, "no write access", name)
 
-    monkeypatch.setattr(data_io, "_has_child_stores", lambda: True)
-    monkeypatch.setattr(data_io, "_write_groups", refuse)
-    monkeypatch.setattr(data_io, "_to_netcdf", refuse)
+    monkeypatch.setattr(data_io, "open", refuse, raising=False)
     with pytest.raises(PermissionError, match="no write access"):
         write_output_tree(_small_tree(), tmp_path / "out.h5")
     assert len(tried) == 1 and list(tmp_path.iterdir()) == []
