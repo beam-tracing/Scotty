@@ -3,7 +3,7 @@
 
 from .beam_me_up import beam_me_up
 from .init_bruv import get_parameters_for_Scotty
-from ._version import __version__
+from ._commit_version import software_version as __version__  # the commit that runs
 
 __all__ = [
     "beam_me_up",

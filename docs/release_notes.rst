@@ -75,6 +75,13 @@ Changes
   on a Windows drive used from Linux, as in WSL.
 - The ``inputs`` group of the output gains ``derivative_method`` and
   ``solver_method``.
+- ``scotty.__version__``, and so the output's ``software_version``, names the
+  git commit that runs when Scotty is imported from a git checkout, with
+  ``.dirty`` added if tracked files have changed (`scotty._commit_version`).
+  Before, it named the commit at which the package was installed, as
+  ``importlib.metadata.version("scotty-beam-tracing")`` still does. Importing
+  Scotty from a checkout runs git twice for this, in each process that imports
+  it. An installed package is as before.
 
 Packaging
 ~~~~~~~~~

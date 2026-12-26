@@ -141,7 +141,7 @@ from scotty.logger import config_logger, arr2str
 from scotty.profile_fit import ProfileFitLike, make_fit
 from scotty.ray_solver import ray_tracing
 from scotty.typing import FloatArray, PathLike
-from scotty._version import __version__
+from scotty._commit_version import software_version as __version__
 from typing import Optional, Sequence, Tuple, Union, Literal, cast
 import uuid
 import xarray as xr
