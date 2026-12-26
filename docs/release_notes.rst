@@ -24,9 +24,10 @@ New features
   ``launch_flag="vacuum_numerical"``: where the beam crosses the start of
   the density (a kink in most profiles), Psi jumps, and pointwise exact
   derivatives miss the jump (finite differences capture it, but only to
-  about the solver's tolerance). For the same reason, don't use it where the
-  beam solve crosses another kink inside the plasma, which is not checked;
-  the docstring of `beam_me_up` lists the set-ups.
+  about the solver's tolerance). For the same reason, a run whose beam crossed
+  a kink of the density inside the plasma (or of the temperature, if
+  relativistic) is refused once the beam is solved; the docstring of
+  `beam_me_up` lists where these kinks are.
 - ``solver_method="diffrax"`` in `beam_me_up` (with
   ``derivative_method="jax"``) solves the ray and beam equations with the
   compiled solver of diffrax (`scotty.jax_ray_solver` and

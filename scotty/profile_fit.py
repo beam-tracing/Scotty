@@ -6,6 +6,7 @@ import logging
 import os
 import numpy as np
 from scipy.interpolate import UnivariateSpline
+from scipy.optimize import bisect
 from scotty.typing import PathLike, ArrayLike
 from typing import Callable, Optional, List, Dict, Union, Sequence
 from warnings import warn
@@ -388,7 +389,8 @@ class SmoothingSplineFit(ProfileFit):
     they end flat): Scotty starts the plasma there at the latest, and checks
     that the beam doesn't cross it inside the plasma. Only this class records
     where its data end; a spline of your own, passed as a function, isn't
-    checked for this.
+    checked for this. Inside the start of its data the profile is the first
+    value, again with a kink unless the data start flat.
 
     .. versionchanged:: 4.0.0
        ``smoothing`` defaults to 0, so that the spline goes through the
@@ -420,6 +422,7 @@ class SmoothingSplineFit(ProfileFit):
         smoothing: Optional[float] = 0.0,
     ):
         super().__init__(poloidal_flux_zero_profile)
+        self.poloidal_flux_data_start = float(np.min(poloidal_flux))
         self.poloidal_flux_data_end = float(np.max(poloidal_flux))
         self.spline = UnivariateSpline(
             poloidal_flux,
@@ -487,6 +490,42 @@ class SmoothingSplineFit(ProfileFit):
 
 
 ##################################################
+
+
+def find_kinks(fit: ProfileFit) -> List[float]:
+    """The poloidal fluxes, in increasing order, where a profile has a kink (its
+    gradient jumps) or a jump. These can be its zero point, where it is clipped at
+    zero further in, and, for a `SmoothingSplineFit`, where its data start and
+    end. A spline of order 1 has one at every knot"""
+    zero_point = float(fit.poloidal_flux_zero_profile)
+    grid = np.linspace(0.0, zero_point, 2001)
+    largest = np.max(fit(grid))
+
+    def above_zero(psi):
+        return np.where(fit(psi) > 1e-10 * largest, 1, -1)
+
+    places = {zero_point}
+    for k in np.flatnonzero(np.diff(above_zero(grid))):
+        clipped = bisect(above_zero, grid[k], grid[k + 1])
+        if clipped < zero_point * (1 - 1e-4):
+            places.add(clipped)
+    knots = set()
+    if isinstance(fit, SmoothingSplineFit):
+        places |= {fit.poloidal_flux_data_start, fit.poloidal_flux_data_end}
+        if fit.spline._eval_args[2] == 1:
+            knots = set(map(float, fit.spline.get_knots()[1:-1]))
+
+    def gradient_jumps(psi):
+        """Whether the one-sided gradients at ``psi`` differ"""
+        h = 1e-4 * psi
+        value = fit(psi)
+        outside, inside = (
+            (-3 * value + 4 * fit(psi + step) - fit(psi + 2 * step)) / (2 * step)
+            for step in (h, -h)
+        )
+        return abs(outside - inside) * psi > 1e-3 * largest
+
+    return sorted(knots | {psi for psi in places if psi > 0 and gradient_jumps(psi)})
 
 
 PROFILE_FIT_METHODS: Dict[str, Union[type, Callable]] = {

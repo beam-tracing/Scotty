@@ -2,11 +2,14 @@
 Scotty's finite differences. The tests that need jax are skipped without it."""
 
 import importlib
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 from scipy import constants
 
 from scotty.beam_me_up import beam_me_up
+from scotty.checks import Parameters
 from scotty.geometry import (
     CircularFluxSurfaceField,
     EFITField,
@@ -567,3 +570,84 @@ def test_jax_beam_passes_tilted_cutoff(tmp_path):
     cutoff = int(dt["beam"]["cutoff_index"].values)
     assert 0 < cutoff < len(tau) - 1  # the beam continues beyond the cut-off
     assert np.isfinite(_int_loc_b(dt))
+
+
+def _spline(start, end, order=3):
+    psi = np.linspace(start, end, 41)
+    return SmoothingSplineFit(1.0, psi, 4.0 * (1.0 - psi**2), order)
+
+
+@pytest.mark.parametrize(
+    "kwargs, refused",
+    [
+        (dict(density_fit_method=_spline(0.5, 1.0)), "density at poloidal flux 0.5"),
+        (dict(density_fit_method=_spline(0.0, 1.0, order=1)), "kink in the density"),
+        # The beam turns at 0.448, outside the start of these data
+        (dict(density_fit_method=_spline(0.4, 1.0)), None),
+        (dict(density_fit_method=_spline(0.5, 1.0), ray_tracing_flag=True), None),
+        (
+            dict(
+                density_fit_method=_spline(0.5, 1.0),
+                derivative_method="finite-difference",
+            ),
+            None,
+        ),
+        (
+            dict(temperature_fit_method=_spline(0.0, 0.8), relativistic_flag=True),
+            "temperature at poloidal flux 0.8",
+        ),
+        (dict(temperature_fit_method=_spline(0.0, 0.8)), None),
+    ],
+    ids=[
+        "density-0.5",
+        "density-order-1",
+        "density-0.4",
+        "ray-only",
+        "finite-difference",
+        "temperature-0.8",
+        "not-relativistic",
+    ],
+)
+def test_jax_refuses_a_beam_that_crossed_a_kink(tmp_path, kwargs, refused):
+    """JAX derivatives miss the jump in Psi at a kink, so a run whose beam crossed
+    one is refused, but not a beam that stays outside it, a ray-tracing run,
+    finite differences, or a kink in a temperature that isn't used"""
+    parameters = get_parameters_for_Scotty("DBS_synthetic")
+    parameters.update(
+        derivative_method="jax",
+        len_tau=12,
+        dbs_analysis_flag=False,
+        console_log_level="WARNING",
+        output_path=tmp_path,
+    )
+    parameters.update(kwargs)
+    if parameters["derivative_method"] == "jax":
+        pytest.importorskip("jax")
+    if refused is None:
+        beam_me_up(**parameters)
+        return
+    with pytest.raises(NotImplementedError, match=refused):
+        beam_me_up(**parameters)
+
+
+@pytest.mark.parametrize(
+    "outermost, enter, refused",
+    [(1.1, 1.1, True), (0.95, 1.1, False), (1.1, 1.0, False)],
+)
+def test_jax_kink_where_the_density_starts(outermost, enter, refused):
+    """A beam launched in the plasma that leaves it at 1.1 crosses the kink where
+    the density starts, at 1. A kink at the plasma's edge isn't crossed, even if
+    output points lie outside"""
+    params = SimpleNamespace(
+        derivative_method="jax",
+        poloidal_flux_enter=enter,
+        q_output=np.array([[0.7, 0.0, 0.0], [outermost, 0.0, 0.0]]),
+    )
+    field = SimpleNamespace(polflux=lambda R, zeta, Z: R)
+    # 4 (1 - psi), clipped at zero from 1 to the zero point, 1.2
+    arguments = params, PolynomialFit(1.2, -4.0, 4.0), None, field
+    if refused:
+        with pytest.raises(NotImplementedError, match="density at poloidal flux 1,"):
+            Parameters.refuse_jax_kink_crossings(*arguments)
+    else:
+        Parameters.refuse_jax_kink_crossings(*arguments)

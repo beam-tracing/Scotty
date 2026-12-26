@@ -25,7 +25,7 @@ from scotty.geometry import (
     InterpolatedField_Cartesian,
     removed_find_B_method_error,
 )
-from scotty.profile_fit import ProfileFitLike
+from scotty.profile_fit import ProfileFitLike, find_kinks
 from scotty.typing import ArrayLike, FloatArray, ComplexFloatArray
 from typing import Literal, Optional, Sequence, Union, Tuple, cast, get_args
 import numpy as np
@@ -687,6 +687,41 @@ class Parameters:
             self.poloidal_flux_zero_temperature,
             self.relativistic_flag,
         )
+
+    def refuse_jax_kink_crossings(self, density_fit, temperature_fit, field) -> None:
+        """With ``derivative_method="jax"``, raise a `NotImplementedError` if
+        the beam crossed a kink of the density, or of a relativistic run's
+        temperature, inside the plasma (`scotty.profile_fit.find_kinks`).
+
+        The second derivatives of H hold a delta function at a kink, and Psi
+        jumps there. JAX's pointwise derivatives miss it, so Psi is wrong from
+        there on. (A ray uses only first derivatives, so a ray-tracing run needs
+        no check.) Called once the beam is solved, since where the beam goes is
+        known only then. A beam that crosses a kink and comes back between two
+        output points is not caught
+        """
+        if self.derivative_method != "jax":
+            return
+        poloidal_flux = field.polflux(*self.q_output.T)
+        innermost = np.min(poloidal_flux)
+        # The kink where the beam enters and leaves the plasma isn't inside it
+        outermost = min(np.max(poloidal_flux), self.poloidal_flux_enter * (1 - 1e-4))
+        for name, fit in (("density", density_fit), ("temperature", temperature_fit)):
+            if fit is None:  # the temperature of a run that isn't relativistic
+                continue
+            crossed = [psi for psi in find_kinks(fit) if innermost < psi < outermost]
+            if crossed:
+                raise NotImplementedError(
+                    f"The beam crossed a kink in the {name} at poloidal flux "
+                    f"{crossed[-1]:.6g}, inside the plasma. Psi jumps there, which "
+                    "derivative_method='jax' misses, so Psi, the beam widths and "
+                    "the DBS results can be wrong. Change the profile, not the "
+                    "derivative method (finite differences can step over the kink "
+                    "and be as wrong): it should be above zero everywhere inside "
+                    f"`poloidal_flux_enter` ({self.poloidal_flux_enter:.6g}), and a "
+                    "spline needs an order of 2 or more and data from the magnetic "
+                    "axis to there"
+                )
 
     def _check_data_file(
         self,

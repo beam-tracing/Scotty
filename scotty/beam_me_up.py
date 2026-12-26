@@ -396,22 +396,18 @@ def beam_me_up(
         runs are refused with it too, though only Psi is affected where the
         density starts at a kink.
 
-        For the same reason, don't use "jax" where the beam solve crosses a
-        kink inside the plasma; this is not checked. Such set-ups are a
-        ``SmoothingSplineFit`` of order 1 (a kink at every knot) for the
-        density, or for the temperature of a relativistic run; a
-        ``SmoothingSplineFit`` of either whose data start inside the plasma
-        rather than at the magnetic axis, if the beam goes further in than
-        the first data point, because the spline holds its first value from
-        there inwards (a kink unless the data start flat); a plasma
-        launch with ``poloidal_flux_enter`` beyond where the density starts
-        with a kink; and a relativistic run whose temperature starts with a
-        kink inside ``poloidal_flux_enter``. Change the set-up
-        rather than the derivative method: finite differences see such a
+        For the same reason, a run with "jax" is refused, once its beam is
+        solved, if the beam crossed a kink inside the plasma, in the density
+        or in the temperature of a relativistic run. A ``SmoothingSplineFit``
+        has one at every knot if its order is 1, and where its data start
+        or end inside the plasma, unless they are flat there. Any profile has
+        one where it reaches zero inside ``poloidal_flux_enter``, or is clipped
+        there because it would be negative, unless it does so smoothly. Change
+        the profile rather than the derivative method: finite differences see a
         kink only if the solver evaluates them within a step of it (1e-5 m),
-        so at the default ``rtol`` the solve can go over it and give the same
-        wrong result as "jax". Ray-tracing runs are not affected, since the
-        ray needs only first derivatives
+        so at the default ``rtol`` they can give the same wrong result as "jax".
+        Ray-tracing runs are not refused, since the ray needs only first
+        derivatives
     solver_method : {"scipy", "diffrax"}, default "scipy"
         The ODE solver of the ray solve (q and K from the launch until the
         ray leaves the plasma or reaches a resonance) and of the beam solve
@@ -1024,6 +1020,7 @@ def beam_me_up(
             rtol=params.rtol,
             atol=params.atol,
         )
+        params.refuse_jax_kink_crossings(density_fit, temperature_fit, field)
 
     # Coordinate conversions for later
     params.coordinate_conversions()
