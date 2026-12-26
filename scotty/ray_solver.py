@@ -440,8 +440,8 @@ def ray_tracing(
 
     - with `ray_tracing_flag`: an array of shape `(6, len(tau))`, `q0`, `q1`,
       `q2`, `K0`, `K1`, `K2` at those points;
-    - otherwise: the `tau` where the ray stops (the beam solver then
-      integrates up to it).
+    - otherwise: the `tau` where the ray stops (SciPy's beam solve then
+      integrates up to it, and diffrax's up to the last output point).
 
     The output `tau` points are `len_tau - 1` points spaced evenly from 0
     up to (but not including) the `tau` where the ray stops, and, if the ray

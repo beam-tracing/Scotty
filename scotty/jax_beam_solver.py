@@ -256,7 +256,8 @@ def beam_tracing_diffrax(
     atol,
 ):
     """As `scotty.beam_solver.beam_tracing`, with diffrax: the same arguments
-    and returns. ``hamiltonian`` must have been made with
+    and returns, but the solve ends at the last of ``tau_points`` rather than at
+    ``tau_leave``. ``hamiltonian`` must have been made with
     ``derivative_method="jax"``"""
     jx = getattr(hamiltonian, "_jax", None)
     if jx is None:
@@ -273,9 +274,18 @@ def beam_tracing_diffrax(
     K_scale = max(np.linalg.norm(K_initial), 1.0)
     Psi_scale = max(np.max(np.abs(Psi_3D_initial_labframe)), 1.0)
     scale = np.concatenate([np.ones(3), np.full(3, K_scale), np.full(12, Psi_scale)])
+    # End at the last output point, not at tau_leave: nothing uses the beam
+    # beyond it, and a last step that crossed the plasma edge, where the density
+    # has a kink, would have an error that the step-size control does not see.
+    # The last output point is inside the edge because the diffrax ray solve
+    # ends on it. SciPy's can end past it, so this would not do for
+    # `scotty.beam_solver`. If there is no output point after 0, `integrate`
+    # gets tau_leave, and deals with it as before
+    tau_points = np.asarray(tau_points, dtype=float)
+    tau_end = tau_points[-1] if np.any(tau_points > 0) else tau_leave
     log.info("Starting the beam solver (diffrax)")
     status, nfev, duration, tau, ys = integrate(
-        _beam_rhs, jx.static, jx.params, y0, scale, tau_leave, tau_points, rtol, atol
+        _beam_rhs, jx.static, jx.params, y0, scale, tau_end, tau_points, rtol, atol
     )
     return (
         status,
