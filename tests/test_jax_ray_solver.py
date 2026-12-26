@@ -840,6 +840,57 @@ class _Captured(Exception):
     pass
 
 
+def _edge_and_vacuum_rays():
+    # An O-mode ray from the plasma edge, and one from vacuum outside it
+    field = CircularFluxSurfaceField(1.5, 1.5, 0.5, 0.2, grid_buffer_factor=1.4)
+    omega = 2 * np.pi * 130e9
+    h = Hamiltonian(omega, 1, DELTAS, field, LinearFit(1.0, 3.0), None, "jax")
+    K = np.array([-omega / constants.c, 0.0, 0.0])
+    return [
+        (np.array([1.5 + 0.5 * np.sqrt(psi), 0.0, 0.0]), K, h, None)
+        for psi in (1.0, 1.1)
+    ]
+
+
+def _shallow_O_and_X_rays():
+    # Below the first harmonic, an O-mode ray (the Hamiltonian's root -1 there)
+    # and an X-mode ray above the upper hybrid layer, from the edge at 4 and 5
+    # degrees from its tangent
+    field = CircularFluxSurfaceField(3.0, 1.5, 0.5, 0.4)
+    omega = 2 * np.pi * 55e9
+    q = np.array([2.0 - 5e-14, 0.0, 0.0])
+    density = TanhFit(1.0, 4.0, -10.0)
+    rays = []
+    for mode, side, degrees in ((-1, None, 4.0), (1, 1.0, 5.0)):
+        angle = np.radians(degrees)
+        K = omega / constants.c * np.array([-np.sin(angle), 0.0, np.cos(angle)])
+        h = Hamiltonian(omega, mode, DELTAS, field, density, None, "jax")
+        rays.append((q, K, h, side))
+    return rays
+
+
+@pytest.mark.parametrize("rays", (_edge_and_vacuum_rays, _shallow_O_and_X_rays))
+def test_which_rays_have_continued_profiles(monkeypatch, rays):
+    """Of each two rays, the first has the profiles continued past the plasma
+    edge, and the second, which starts outside the edge or would be turned back
+    by them, has the profiles as they are (`JR.ray_solve_diffrax`). Both leave
+    the plasma"""
+    continued = []
+    solve = JR._solve
+
+    def spy(*arguments):
+        continued.append(bool(arguments[-1]["continue_profiles"]))
+        return solve(*arguments)
+
+    monkeypatch.setattr(JR, "_solve", spy)
+    for q, K, h, side in rays():
+        out = JR.ray_solve_diffrax(
+            q, K, 1.0, h, 1e-6, 1e-9, 1e5, ["leave_plasma"], side, 0.0
+        )
+        assert out["stop"] == "leave_plasma"
+    assert continued == [True, False]
+
+
 def test_tolerances_are_scipys(monkeypatch):
     """The two ray solves hand their solvers the same start, rtol, atol,
     tau_max and largest step"""

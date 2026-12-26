@@ -30,6 +30,7 @@ How a run works
   ``distance_from_launch_to_entry``) are NaN. This is v3's
   ``vacuumLaunch_flag=True`` with ``vacuum_propagation_flag=False``. It
   refuses ``derivative_method="jax"`` (the jump in Psi at the plasma entry).
+  For special cases only: see ``launch_flag`` in `beam_me_up`.
 - ``launch_flag="plasma"`` starts the beam at ``launch_position``, which must
   be inside the plasma, with ``plasmaLaunch_K_cartesian`` (the wavevector,
   Cartesian lab-frame components :math:`K_X, K_Y, K_Z` in m⁻¹) and
@@ -286,6 +287,19 @@ def beam_me_up(
           ``vacuum_propagation_flag=False``. Not with
           ``derivative_method="jax"``, which misses the jump in Psi at the
           density's kink where the beam enters (see ``derivative_method``).
+
+          For special cases only: the density and its gradient must be
+          continuous all along the beam, including where the density starts
+          (zero, with zero gradient). **Do not use it otherwise**, e.g. for a
+          density that starts with a slope or a jump. Psi must then jump where
+          the density starts (and K too, if the density jumps), and the solvers
+          can step over that point without noticing: Psi, the beam widths and
+          the DBS results (and the ray, if the density jumps) are wrong or NaN,
+          often with no error raised, and the warning that Psi . g differs from
+          dK/dtau may not appear. Tightening ``rtol`` does not make it safe. Use
+          ``"vacuum_analytic"`` with ``Psi_BC_flag="continuous"`` (a slope) or
+          ``"discontinuous"`` (a jump) instead. A kink or a jump further in can
+          be missed with any launch: smooth the profile there.
         - ``"plasma"``: the solvers start at ``launch_position``, inside the
           plasma, with ``plasmaLaunch_K_cartesian`` and
           ``plasmaLaunch_Psi_3D_lab_cartesian``. v3's
@@ -390,9 +404,8 @@ def beam_me_up(
         pointwise derivatives miss the jump, and Psi, the beam widths and
         the DBS results beyond the entry would be wrong. Launch at the
         plasma edge instead (``"vacuum_analytic"`` with
-        ``Psi_BC_flag="continuous"`` or ``"discontinuous"``), or use finite
-        differences at tight tolerances, which capture the jump only to
-        about the solver's tolerance, and unevenly in ``rtol``. Ray-tracing
+        ``Psi_BC_flag="continuous"`` or ``"discontinuous"``); finite
+        differences are not a way round it: see ``launch_flag``. Ray-tracing
         runs are refused with it too, though only Psi is affected where the
         density starts at a kink.
 
