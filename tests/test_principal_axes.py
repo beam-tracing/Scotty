@@ -153,6 +153,77 @@ def test_axes_turning_too_far_between_points_are_flagged():
     assert poor.sum() == len(angles) - 1
 
 
+@pytest.mark.parametrize("first, last, flagged", [(-0.6, 0.5, 3), (-0.5, 0.6, 2)])
+def test_turn_beside_the_one_percent_band_is_flagged(first, last, flagged):
+    """An avoided crossing ([[3 + x, 0.005], [0.005, 3 - x]]) sampled with one
+    point inside the 1% band (x = -0.004, gap 0.2%). The axes turn by 25
+    degrees between x = -0.2 and that point, and by 64 between it and x = 0.2,
+    which is too far to follow reliably and is flagged, although only one of
+    its ends differs by more than 1%. The axes are followed from the end where
+    the eigenvalues differ most, so this step leads out of the band from the
+    first end, and into it from the last. Outside the band the order is kept,
+    as sorted. The same sampling of a true crossing (coupling 0) is not
+    flagged"""
+    x = np.array([first, -0.2, -0.004, 0.2, last])
+    matrices = np.array([[[3 + t, 0.005], [0.005, 3 - t]] for t in x])
+    eigvals, _, poor, defined = follow_principal_axes(*eigh(matrices))
+    assert defined.all()
+    assert list(np.flatnonzero(poor)) == [flagged]
+    outside = [0, 1, 3, 4]
+    assert_allclose(eigvals[outside], np.linalg.eigvalsh(matrices)[outside], atol=1e-12)
+
+    crossing = np.array([np.diag([3 + t, 3 - t]) for t in x])
+    _, _, poor, defined = follow_principal_axes(*eigh(crossing))
+    assert defined.all()
+    assert not poor.any()
+
+
+def test_crossing_with_noise_beside_the_crossing_is_not_flagged():
+    """A true crossing (coupling 1e-6, as from noise) with one point so close
+    to it (gap 1.3e-4) that the noise tilts its axes by 0.07 degrees. In those
+    axes the off-diagonal element at the next point is above the bound for a
+    crossing, but in the axes of the last point outside the band it is not"""
+    x = np.array([-0.6, -0.2, -0.0004, 0.5])
+    matrices = np.array([[[3 + t, 1e-6], [1e-6, 3 - t]] for t in x])
+    eigvals, _, poor, defined = follow_principal_axes(*eigh(matrices))
+    assert defined.all()
+    assert not poor.any()
+    assert_allclose(eigvals[:, 0], 3 + x, atol=1e-8)
+
+
+def test_resolved_avoided_crossing_is_not_flagged():
+    """Coupling 0.0299, with one point inside the 1% band (x = 0): the axes turn
+    by 30 degrees on the steps into and out of it"""
+    x = np.array([-0.5, -0.2, -0.05, 0.0, 0.05, 0.2])
+    matrices = np.array([[[3 + t, 0.0299], [0.0299, 3 - t]] for t in x])
+    _, _, poor, _ = follow_principal_axes(*eigh(matrices))
+    assert not poor.any()
+
+
+@pytest.mark.parametrize(
+    "gaps, angles",
+    [
+        # The whole beam inside the 1% band, the first step from the point
+        # where the eigenvalues differ most among them
+        ([5e-3, 9e-3, 5e-3, 5e-3], [70, 0, 60, 10]),
+        # Steps to and from a point where the eigenvalues are equal to within
+        # 1e-4, so that its axes are undefined
+        ([0.06, 0.05, 5e-5, 0.05, 0.05], [0, 0, 43, 0, 0]),
+        # A slow turn by 60 degrees inside the band, then none on the step out
+        # of it
+        ([0.06, 5e-3, 5e-3, 5e-3, 1.5e-4, 0.02, 0.05], [0, 20, 40, 60, 60, 60, 60]),
+    ],
+)
+def test_axes_set_by_noise_or_turning_slowly_are_not_flagged(gaps, angles):
+    """Eigenvalues 1 - gap and 1 + gap, along axes at these angles (degrees)"""
+    matrices = [
+        rotation(a) @ np.diag([1 - g, 1 + g]) @ rotation(a).T
+        for g, a in zip(gaps, np.radians(angles))
+    ]
+    _, _, poor, _ = follow_principal_axes(*eigh(matrices))
+    assert not poor.any()
+
+
 def test_single_matrix():
     """A single beam matrix gives four numbers, as before"""
     Psi_w = np.array([[1.0 + 2.0j, 0.0], [0.0, 3.0 + 4.0j]])
@@ -248,7 +319,8 @@ def test_coarse_run_keeps_sorted_order(tmp_path):
     than 40 degrees, and so is reported, depends on where the output points
     fall relative to the near-crossing (59 degrees on Windows; not reported on
     the Linux CI), so only the order is checked; the warning is checked in
-    the next test, where the axes turn by 90 degrees within one step"""
+    the next test, where the axes turn by about 90 degrees within one or two
+    steps"""
     dt = beam_me_up(
         **synthetic(tmp_path, launch_flag="vacuum_numerical", Psi_BC_flag=None)
     )
@@ -258,10 +330,13 @@ def test_coarse_run_keeps_sorted_order(tmp_path):
 
 def test_weakly_broken_symmetry_is_an_avoided_crossing(tmp_path):
     """With a weak poloidal field (B_p_a = 0.01), the curvatures come within
-    2% of each other just past the cut-off, and their axes turn by 90 degrees
-    within one output step: an avoided crossing, not resolved at the default
-    len_tau, which matched by the axes alone looks like a crossing with a 7
-    degree turn. But in the previous axes the off-diagonal element is 2e-3 of
+    2% of each other just past the cut-off, and their axes turn by about 90
+    degrees in one output step: 83 degrees at the default rtol of 1e-4, with
+    the curvatures 2 to 3% apart at both ends, and 78 and 80 degrees at rtol
+    1e-5 and 3e-6 (atol 1e-3 times that), out of a point inside the 1% band
+    (0.85 and 0.99%), which is reported too. This is an avoided crossing, not
+    resolved at the default len_tau, which matched by the axes alone looks like
+    a crossing with a 7 degree turn. But in the previous axes the off-diagonal element is 2e-3 of
     the size, against 1e-8 to 1e-6 at a true crossing (B_p_a = 0). So the
     order is kept, as sorted, and the run says so (the referee's case,
     2026-11-16)"""

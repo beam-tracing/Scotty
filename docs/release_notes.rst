@@ -14,6 +14,10 @@ Changes
   the stencil, which makes a whole `beam_me_up` run of DBS_synthetic 1.8 times
   faster (2.9 times with ``launch_flag="vacuum_numerical"``), with results the
   same to within the noise of a one-ulp input change.
+- `scotty.fun_general.follow_principal_axes` now also checks for a turn of
+  more than 40 degrees on a step into or out of the 1 % band of nearly equal
+  eigenvalues, so a run can log the warning that the axes are poorly resolved
+  where 4.0.1 was silent; the labels and numbers are unchanged.
 
 v4.0.1
 ------

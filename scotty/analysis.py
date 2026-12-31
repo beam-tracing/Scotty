@@ -555,9 +555,9 @@ def basic_analysis(
                     f"{tau[poorly_resolved].max():.4g}), too far to be "
                     f"followed reliably. `{quantity[:-1]}_1` and "
                     f"`{quantity[:-1]}_2` keep their order there (as where "
-                    "they come close without crossing) unless they are "
-                    "symmetric enough to cross. Increase `len_tau` to "
-                    "resolve them"
+                    "they come close without crossing), unless they are "
+                    "symmetric enough to cross or within 1 % of each other. "
+                    "Increase `len_tau` to resolve them"
                 )
 
         # Psi is the gradient of K along the beam, so Psi . g = dK/dtau
