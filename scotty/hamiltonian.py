@@ -5,7 +5,7 @@ import logging
 from multiprocessing import Value
 import numpy as np
 from scotty.checks import VALID_FIELDS, VALID_LAUNCH_MODE_FLAGS
-from scotty.derivatives import derivative
+from scotty.derivatives import stencil_derivatives
 from scotty.fun_general import (
     find_normalised_plasma_ang_freq,
     find_normalised_gyro_ang_freq,
@@ -375,8 +375,8 @@ class Hamiltonian:
             `dH_dX`, `dH_dKX`, etc.
         """
 
-        def apply_stencil(dims: Tuple[str, ...], stencil: str):
-            return derivative(self, dims, starts, self.spacings, stencil)
+        # Each value is (dims, stencil) for `stencil_derivatives`
+        requests: Dict[str, Any]
 
         # Capture the location we want the derivatives at
         if isinstance(self.field, MagneticField_Cylindrical):
@@ -384,33 +384,34 @@ class Hamiltonian:
             K_R, K_zeta, K_Z = K
             starts = {"q0": R, "q1": zeta, "q2": Z, "K0": K_R, "K1": K_zeta, "K2": K_Z}
 
-            dH = {
-                "dH_dR": (dH_dR := apply_stencil(("q0",), "d1_FFD2")),
-                "dH_dzeta": np.zeros_like(dH_dR),
-                "dH_dZ": apply_stencil(("q2",), "d1_FFD2"),
-                "dH_dKR": apply_stencil(("K0",), "d1_CFD2"),
-                "dH_dKzeta": apply_stencil(("K1",), "d1_CFD2"),
-                "dH_dKZ": apply_stencil(("K2",), "d1_CFD2"),
+            requests = {
+                "dH_dR": (("q0",), "d1_FFD2"),
+                # H doesn't depend on zeta: filled with zeros below
+                "dH_dzeta": None,
+                "dH_dZ": (("q2",), "d1_FFD2"),
+                "dH_dKR": (("K0",), "d1_CFD2"),
+                "dH_dKzeta": (("K1",), "d1_CFD2"),
+                "dH_dKZ": (("K2",), "d1_CFD2"),
             }
 
             if second_order:
-                dH.update(
+                requests.update(
                     {
-                        "d2H_dR2": apply_stencil(("q0", "q0"), "d2_FFD2"),
-                        "d2H_dZ2": apply_stencil(("q2", "q2"), "d2_FFD2"),
-                        "d2H_dKR2": apply_stencil(("K0", "K0"), "d2_CFD2"),
-                        "d2H_dKzeta2": apply_stencil(("K1", "K1"), "d2_CFD2"),
-                        "d2H_dKZ2": apply_stencil(("K2", "K2"), "d2_CFD2"),
-                        "d2H_dR_dZ": apply_stencil(("q0", "q2"), "d1d1_FFD_FFD2"),
-                        "d2H_dR_dKR": apply_stencil(("q0", "K0"), "d1d1_FFD_CFD2"),
-                        "d2H_dR_dKzeta": apply_stencil(("q0", "K1"), "d1d1_FFD_CFD2"),
-                        "d2H_dR_dKZ": apply_stencil(("q0", "K2"), "d1d1_FFD_CFD2"),
-                        "d2H_dZ_dKR": apply_stencil(("q2", "K0"), "d1d1_FFD_CFD2"),
-                        "d2H_dZ_dKzeta": apply_stencil(("q2", "K1"), "d1d1_FFD_CFD2"),
-                        "d2H_dZ_dKZ": apply_stencil(("q2", "K2"), "d1d1_FFD_CFD2"),
-                        "d2H_dKR_dKZ": apply_stencil(("K0", "K2"), "d1d1_CFD_CFD2"),
-                        "d2H_dKR_dKzeta": apply_stencil(("K0", "K1"), "d1d1_CFD_CFD2"),
-                        "d2H_dKzeta_dKZ": apply_stencil(("K1", "K2"), "d1d1_CFD_CFD2"),
+                        "d2H_dR2": (("q0", "q0"), "d2_FFD2"),
+                        "d2H_dZ2": (("q2", "q2"), "d2_FFD2"),
+                        "d2H_dKR2": (("K0", "K0"), "d2_CFD2"),
+                        "d2H_dKzeta2": (("K1", "K1"), "d2_CFD2"),
+                        "d2H_dKZ2": (("K2", "K2"), "d2_CFD2"),
+                        "d2H_dR_dZ": (("q0", "q2"), "d1d1_FFD_FFD2"),
+                        "d2H_dR_dKR": (("q0", "K0"), "d1d1_FFD_CFD2"),
+                        "d2H_dR_dKzeta": (("q0", "K1"), "d1d1_FFD_CFD2"),
+                        "d2H_dR_dKZ": (("q0", "K2"), "d1d1_FFD_CFD2"),
+                        "d2H_dZ_dKR": (("q2", "K0"), "d1d1_FFD_CFD2"),
+                        "d2H_dZ_dKzeta": (("q2", "K1"), "d1d1_FFD_CFD2"),
+                        "d2H_dZ_dKZ": (("q2", "K2"), "d1d1_FFD_CFD2"),
+                        "d2H_dKR_dKZ": (("K0", "K2"), "d1d1_CFD_CFD2"),
+                        "d2H_dKR_dKzeta": (("K0", "K1"), "d1d1_CFD_CFD2"),
+                        "d2H_dKzeta_dKZ": (("K1", "K2"), "d1d1_CFD_CFD2"),
                     }
                 )
 
@@ -421,41 +422,54 @@ class Hamiltonian:
             K_X, K_Y, K_Z = K
             starts = {"q0": X, "q1": Y, "q2": Z, "K0": K_X, "K1": K_Y, "K2": K_Z}
 
-            dH = {
-                "dH_dX": apply_stencil(("q0",), "d1_FFD2"),
-                "dH_dY": apply_stencil(("q1",), "d1_FFD2"),
-                "dH_dZ": apply_stencil(("q2",), "d1_FFD2"),
-                "dH_dKX": apply_stencil(("K0",), "d1_CFD2"),
-                "dH_dKY": apply_stencil(("K1",), "d1_CFD2"),
-                "dH_dKZ": apply_stencil(("K2",), "d1_CFD2"),
+            requests = {
+                "dH_dX": (("q0",), "d1_FFD2"),
+                "dH_dY": (("q1",), "d1_FFD2"),
+                "dH_dZ": (("q2",), "d1_FFD2"),
+                "dH_dKX": (("K0",), "d1_CFD2"),
+                "dH_dKY": (("K1",), "d1_CFD2"),
+                "dH_dKZ": (("K2",), "d1_CFD2"),
             }
 
             if second_order:
-                dH.update(
+                requests.update(
                     {
-                        "d2H_dX2": apply_stencil(("q0", "q0"), "d2_FFD2"),
-                        "d2H_dY2": apply_stencil(("q1", "q1"), "d2_FFD2"),
-                        "d2H_dZ2": apply_stencil(("q2", "q2"), "d2_FFD2"),
-                        "d2H_dX_dY": apply_stencil(("q0", "q1"), "d1d1_FFD_FFD2"),
-                        "d2H_dX_dZ": apply_stencil(("q0", "q2"), "d1d1_FFD_FFD2"),
-                        "d2H_dY_dZ": apply_stencil(("q1", "q2"), "d1d1_FFD_FFD2"),
-                        "d2H_dKX2": apply_stencil(("K0", "K0"), "d2_CFD2"),
-                        "d2H_dKY2": apply_stencil(("K1", "K1"), "d2_CFD2"),
-                        "d2H_dKZ2": apply_stencil(("K2", "K2"), "d2_CFD2"),
-                        "d2H_dKX_dKY": apply_stencil(("K0", "K1"), "d1d1_CFD_CFD2"),
-                        "d2H_dKX_dKZ": apply_stencil(("K0", "K2"), "d1d1_CFD_CFD2"),
-                        "d2H_dKY_dKZ": apply_stencil(("K1", "K2"), "d1d1_CFD_CFD2"),
-                        "d2H_dX_dKX": apply_stencil(("q0", "K0"), "d1d1_FFD_CFD2"),
-                        "d2H_dX_dKY": apply_stencil(("q0", "K1"), "d1d1_FFD_CFD2"),
-                        "d2H_dX_dKZ": apply_stencil(("q0", "K2"), "d1d1_FFD_CFD2"),
-                        "d2H_dY_dKX": apply_stencil(("q1", "K0"), "d1d1_FFD_CFD2"),
-                        "d2H_dY_dKY": apply_stencil(("q1", "K1"), "d1d1_FFD_CFD2"),
-                        "d2H_dY_dKZ": apply_stencil(("q1", "K2"), "d1d1_FFD_CFD2"),
-                        "d2H_dZ_dKX": apply_stencil(("q2", "K0"), "d1d1_FFD_CFD2"),
-                        "d2H_dZ_dKY": apply_stencil(("q2", "K1"), "d1d1_FFD_CFD2"),
-                        "d2H_dZ_dKZ": apply_stencil(("q2", "K2"), "d1d1_FFD_CFD2"),
+                        "d2H_dX2": (("q0", "q0"), "d2_FFD2"),
+                        "d2H_dY2": (("q1", "q1"), "d2_FFD2"),
+                        "d2H_dZ2": (("q2", "q2"), "d2_FFD2"),
+                        "d2H_dX_dY": (("q0", "q1"), "d1d1_FFD_FFD2"),
+                        "d2H_dX_dZ": (("q0", "q2"), "d1d1_FFD_FFD2"),
+                        "d2H_dY_dZ": (("q1", "q2"), "d1d1_FFD_FFD2"),
+                        "d2H_dKX2": (("K0", "K0"), "d2_CFD2"),
+                        "d2H_dKY2": (("K1", "K1"), "d2_CFD2"),
+                        "d2H_dKZ2": (("K2", "K2"), "d2_CFD2"),
+                        "d2H_dKX_dKY": (("K0", "K1"), "d1d1_CFD_CFD2"),
+                        "d2H_dKX_dKZ": (("K0", "K2"), "d1d1_CFD_CFD2"),
+                        "d2H_dKY_dKZ": (("K1", "K2"), "d1d1_CFD_CFD2"),
+                        "d2H_dX_dKX": (("q0", "K0"), "d1d1_FFD_CFD2"),
+                        "d2H_dX_dKY": (("q0", "K1"), "d1d1_FFD_CFD2"),
+                        "d2H_dX_dKZ": (("q0", "K2"), "d1d1_FFD_CFD2"),
+                        "d2H_dY_dKX": (("q1", "K0"), "d1d1_FFD_CFD2"),
+                        "d2H_dY_dKY": (("q1", "K1"), "d1d1_FFD_CFD2"),
+                        "d2H_dY_dKZ": (("q1", "K2"), "d1d1_FFD_CFD2"),
+                        "d2H_dZ_dKX": (("q2", "K0"), "d1d1_FFD_CFD2"),
+                        "d2H_dZ_dKY": (("q2", "K1"), "d1d1_FFD_CFD2"),
+                        "d2H_dZ_dKZ": (("q2", "K2"), "d1d1_FFD_CFD2"),
                     }
                 )
+
+        # One call to H at every distinct stencil point, rather than one per
+        # point: the per-call overhead was most of the cost of a derivative set
+        computed = stencil_derivatives(
+            self,
+            {name: request for name, request in requests.items() if request},
+            starts,
+            self.spacings,
+        )
+        # Keep the order of the keys in `requests`
+        dH = {name: computed.get(name) for name in requests}
+        if "dH_dzeta" in dH:
+            dH["dH_dzeta"] = np.zeros_like(dH["dH_dR"])
 
         if log.isEnabledFor(5):
             _printmsg = "\n".join(f"            #   - {k} = {v}" for k, v in dH.items())

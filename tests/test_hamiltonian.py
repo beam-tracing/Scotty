@@ -1,6 +1,7 @@
 from scotty.fun_general import freq_GHz_to_angular_frequency
 from scotty.geometry import (
     CircularFieldBase,
+    MagneticField_Cartesian,
     MagneticField_Cylindrical,
     create_magnetic_geometry,
 )
@@ -86,6 +87,85 @@ def test_hamiltonian_derivatives_dzeta_is_zero():
     H = FakeHamiltonian(1e-3, 1e-3, 1e-4, 1e-4, 1e-4)
     dH = H.derivatives(Q_POINT, K_POINT)
     assert_allclose(dH["dH_dzeta"], 0.0)
+
+
+CARTESIAN_K = {"X": 1.3, "Y": -0.7, "Z": 2.2, "KX": 0.9, "KY": -1.6, "KZ": 0.4}
+CARTESIAN_DIMS = {"X": "q0", "Y": "q1", "Z": "q2", "KX": "K0", "KY": "K1", "KZ": "K2"}
+
+
+class FakeCartesianHamiltonian(Hamiltonian):
+    """exp(k . (q, K)), depending on all six coordinates (Y included), with
+    distinct spacings and negative spatial ones, as auto_delta_sign gives"""
+
+    def __init__(self):
+        self.field = MagicMock(spec=MagneticField_Cartesian)
+        self.spacings = {
+            "q0": -1e-4,
+            "q1": 2e-4,
+            "q2": -3e-4,
+            "K0": 1e-4,
+            "K1": 2e-4,
+            "K2": 3e-4,
+        }
+        self.calls = 0
+
+    def __call__(self, q0, q1, q2, K0, K1, K2):
+        self.calls += 1
+        values = dict(q0=q0, q1=q1, q2=q2, K0=K0, K1=K1, K2=K2)
+        return np.exp(
+            sum(CARTESIAN_K[n] * values[d] for n, d in CARTESIAN_DIMS.items())
+        )
+
+
+def _cartesian_expected():
+    names = list(CARTESIAN_K)
+    expected = {f"dH_d{n}": CARTESIAN_K[n] for n in names}
+    for i, a in enumerate(names):
+        expected[f"d2H_d{a}2"] = CARTESIAN_K[a] ** 2
+        for b in names[i + 1 :]:
+            expected[f"d2H_d{a}_d{b}"] = CARTESIAN_K[a] * CARTESIAN_K[b]
+    return expected
+
+
+EXPECTED_CARTESIAN = _cartesian_expected()
+
+
+def test_cartesian_derivatives_has_every_key():
+    H = FakeCartesianHamiltonian()
+    dH = H.derivatives(Q_POINT, K_POINT, second_order=True)
+    assert set(dH) == set(EXPECTED_CARTESIAN)
+    assert len(dH) == 27
+
+
+@pytest.mark.parametrize("key", list(EXPECTED_CARTESIAN))
+def test_cartesian_hamiltonian_derivatives(key):
+    H = FakeCartesianHamiltonian()
+    dH = H.derivatives(Q_POINT, K_POINT, second_order=True)
+    H0 = H(*Q_POINT, *K_POINT)
+    assert_allclose(dH[key] / H0, EXPECTED_CARTESIAN[key], rtol=1e-6, atol=1e-6)
+
+
+class CountingHamiltonian(FakeHamiltonian):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        return super().__call__(*args, **kwargs)
+
+
+@pytest.mark.parametrize("cartesian", [False, True])
+@pytest.mark.parametrize("second_order", [False, True])
+def test_hamiltonian_derivatives_call_H_once(cartesian, second_order):
+    # The point of the batched stencil: one call to H per derivative set,
+    # however many partials are asked for
+    if cartesian:
+        H = FakeCartesianHamiltonian()
+    else:
+        H = CountingHamiltonian(-1e-4, 1e-4, 1e-4, 1e-4, 1e-4)
+    H.derivatives(Q_POINT, K_POINT, second_order=second_order)
+    assert H.calls == 1
 
 
 def test_hamiltonian_hessians():
