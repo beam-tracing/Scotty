@@ -59,6 +59,7 @@ def inputs_to_dicts(params: Parameters, field: VALID_FIELDS) -> Tuple[dict, dict
         "second_harmonic_flag": params.second_harmonic_flag,
         "upper_hybrid_flag": params.upper_hybrid_flag,
         "auto_delta_sign": params.auto_delta_sign,
+        "derivative_method": params.derivative_method,
         **({"delta_X": params.delta_X} if cart else {"delta_R": params.delta_R}),
         **({"delta_Y": params.delta_Y} if cart else {}),
         "delta_Z": params.delta_Z,

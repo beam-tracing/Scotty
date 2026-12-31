@@ -99,6 +99,8 @@ html_theme_options = dict(
 
 # -- Extension configuration -------------------------------------------------
 
+# JAX is optional, and not installed to build the documentation
+autodoc_mock_imports = ["jax"]
 autodoc_typehints = "description"
 autodoc_type_aliases = {
     "ArrayLike": "numpy.typing.ArrayLike",

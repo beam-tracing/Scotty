@@ -28,7 +28,8 @@ How a run works
   boundary condition (``Psi_BC_flag`` must be ``None``), and the quantities
   at the plasma entry (``Psi_3D_entry_labframe_*``,
   ``distance_from_launch_to_entry``) are NaN. This is v3's
-  ``vacuumLaunch_flag=True`` with ``vacuum_propagation_flag=False``.
+  ``vacuumLaunch_flag=True`` with ``vacuum_propagation_flag=False``. It
+  refuses ``derivative_method="jax"`` (the jump in Psi at the plasma entry).
 - ``launch_flag="plasma"`` starts the beam at ``launch_position``, which must
   be inside the plasma, with ``plasmaLaunch_K_cartesian`` (the wavevector,
   Cartesian lab-frame components :math:`K_X, K_Y, K_Z` in m⁻¹) and
@@ -167,6 +168,7 @@ def beam_me_up(
     second_harmonic_flag: VALID_RESONANCE_FLAGS = "stop",  # at the second cyclotron harmonic: "stop", "raise" or "pass"
     upper_hybrid_flag: VALID_RESONANCE_FLAGS = "stop",  # at the upper hybrid layer (X-mode only): "stop" (1e-2 short of it) or "raise"
     auto_delta_sign: bool = True,  # For flipping signs to maintain forward difference
+    derivative_method: str = "finite-difference",  # or "jax": exact derivatives of H (optional JAX)
     delta_X: float = 1e-5,  # in m, as the other spatial steps
     delta_Y: float = 1e-5,
     delta_R: float = 1e-5,
@@ -278,7 +280,9 @@ def beam_me_up(
           start; the beam is integrated numerically through the vacuum and
           into the plasma, with no boundary conditions. The plasma-entry
           quantities are saved as NaN. v3's ``vacuumLaunch_flag=True``,
-          ``vacuum_propagation_flag=False``.
+          ``vacuum_propagation_flag=False``. Not with
+          ``derivative_method="jax"``, which misses the jump in Psi at the
+          density's kink where the beam enters (see ``derivative_method``).
         - ``"plasma"``: the solvers start at ``launch_position``, inside the
           plasma, with ``plasmaLaunch_K_cartesian`` and
           ``plasmaLaunch_Psi_3D_lab_cartesian``. v3's
@@ -343,6 +347,68 @@ def beam_me_up(
     auto_delta_sign : bool, default True
         Flip the signs of the spatial steps so that the forward differences
         point into the plasma at the plasma entry point
+    derivative_method : {"finite-difference", "jax"}, default "finite-difference"
+        How the derivatives of H are found: by finite differences with the
+        steps below, or exactly, by automatic differentiation with the
+        optional package JAX (``pip install scotty-beam-tracing[jax]``; cylindrical
+        geometry only). With "jax" the steps below still set the finite
+        differences of the field (b-hat and the poloidal flux, in the
+        analysis, and the poloidal flux's derivatives in the boundary
+        conditions) and,
+        through ``auto_delta_sign``, which side of the entry those take;
+        only H's own derivatives are exact. Within 1e-9 (relative, in
+        poloidal flux) of ``poloidal_flux_enter``, where the density starts
+        with a kink (at its zero point, or where a spline's data end), the
+        profiles' derivatives are the plasma side's, which matches the
+        finite differences at the entry point; the discontinuous boundary
+        condition uses them there too. Importing JAX switches on its 64-bit
+        mode for the whole process. See `scotty.jax_hamiltonian`.
+
+        Exact normal incidence is not supported with "jax", in O-mode or
+        X-mode. This is where the wavevector is along the gradient of the
+        poloidal flux at the cut-off, so that ``|K| -> 0`` there: launch
+        angles of zero give it only if the beam is also launched towards the
+        magnetic axis (at its height, for circular flux surfaces).
+        ``Psi_RR`` has a pole at the cut-off and the beam solve stops there
+        with a ``RuntimeError`` at every tolerance. Finite differences may
+        get past it, but their result then depends on ``delta_K_zeta`` (an
+        error proportional to the ray's H residual over the step) and fails
+        at other spatial steps. A small tilt of the launch gets the solve
+        past the cut-off, but close to normal incidence the beam focuses
+        there, and the filter function's integral has to be converged in
+        ``rtol`` and ``len_tau`` with either method. On the DBS_synthetic
+        preset launched at the axis' height, 0.01 degrees off, the integral
+        ``int_filterfun_all_dl`` came out anywhere between 3 and 29 as they
+        were tightened; 0.3 degrees off, it stayed within 2 %.
+
+        ``launch_flag="vacuum_numerical"`` is refused with "jax". Its solve
+        crosses the point where the density starts, which is a kink in
+        most profiles (a jump in some), so Psi jumps there; JAX's
+        pointwise derivatives miss the jump, and Psi, the beam widths and
+        the DBS results beyond the entry would be wrong. Launch at the
+        plasma edge instead (``"vacuum_analytic"`` with
+        ``Psi_BC_flag="continuous"`` or ``"discontinuous"``), or use finite
+        differences at tight tolerances, which capture the jump only to
+        about the solver's tolerance, and unevenly in ``rtol``. Ray-tracing
+        runs are refused with it too, though only Psi is affected where the
+        density starts at a kink.
+
+        For the same reason, don't use "jax" where the beam solve crosses a
+        kink inside the plasma; this is not checked. Such set-ups are a
+        ``SmoothingSplineFit`` of order 1 (a kink at every knot) for the
+        density, or for the temperature of a relativistic run; a
+        ``SmoothingSplineFit`` of either whose data start inside the plasma
+        rather than at the magnetic axis, if the beam goes further in than
+        the first data point, because the spline holds its first value from
+        there inwards (a kink unless the data start flat); a plasma
+        launch with ``poloidal_flux_enter`` beyond where the density starts
+        with a kink; and a relativistic run whose temperature starts with a
+        kink inside ``poloidal_flux_enter``. Change the set-up
+        rather than the derivative method: finite differences see such a
+        kink only if the solver evaluates them within a step of it (1e-5 m),
+        so at the default ``rtol`` the solve can go over it and give the same
+        wrong result as "jax". Ray-tracing runs are not affected, since the
+        ray needs only first derivatives
     delta_X, delta_Y, delta_R, delta_Z : float, default 1e-5
         Spatial finite-difference steps, in m: ``delta_X`` and ``delta_Y`` for
         ``geometry="cartesian"``, ``delta_R`` for ``"cylindrical"``,
@@ -553,6 +619,7 @@ def beam_me_up(
         second_harmonic_flag=second_harmonic_flag,
         upper_hybrid_flag=upper_hybrid_flag,
         auto_delta_sign=auto_delta_sign,
+        derivative_method=derivative_method,
         deltas_cylindrical=np.array(
             [delta_R, delta_Z, delta_K_R, delta_K_zeta, delta_K_Z], dtype=float
         ),
@@ -768,6 +835,8 @@ def beam_me_up(
         field=field,
         density_fit=density_fit,
         temperature_fit=temperature_fit,
+        derivative_method=params.derivative_method,
+        poloidal_flux_enter=params.poloidal_flux_enter,
     )
 
     # Calculating the plasma entry parameters

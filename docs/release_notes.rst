@@ -4,8 +4,25 @@ Release notes
 v4.1.0 (unreleased)
 -------------------
 
-Faster runs. `beam_me_up() <scotty.beam_me_up.beam_me_up>` traces the same
-beam as 4.0.1, to within the noise of a one-ulp input change.
+Faster runs, and exact derivatives of H as an option that is off by default.
+With the defaults, `beam_me_up() <scotty.beam_me_up.beam_me_up>` traces the
+same beam as 4.0.1, to within the noise of a one-ulp input change. The new
+option needs the optional ``jax`` extra
+(``pip install scotty-beam-tracing[jax]``, which installs JAX; its version is
+not pinned, and it is tested with Python 3.12 only).
+
+New features
+~~~~~~~~~~~~
+
+- ``derivative_method="jax"`` in `beam_me_up` takes exact derivatives of H
+  with JAX (`scotty.jax_hamiltonian`), in place of finite differences, for
+  the cylindrical geometry. It is refused with
+  ``launch_flag="vacuum_numerical"``: where the beam crosses the start of
+  the density (a kink in most profiles), Psi jumps, and pointwise exact
+  derivatives miss the jump (finite differences capture it, but only to
+  about the solver's tolerance). For the same reason, don't use it where the
+  beam solve crosses another kink inside the plasma, which is not checked;
+  the docstring of `beam_me_up` lists the set-ups.
 
 Changes
 ~~~~~~~
@@ -18,6 +35,13 @@ Changes
   more than 40 degrees on a step into or out of the 1 % band of nearly equal
   eigenvalues, so a run can log the warning that the axes are poorly resolved
   where 4.0.1 was silent; the labels and numbers are unchanged.
+- The ``inputs`` group of the output gains ``derivative_method``.
+
+Packaging
+~~~~~~~~~
+
+- The new ``jax`` extra installs JAX. The tests that need it run in their own
+  CI job, on Python 3.12 only.
 
 v4.0.1
 ------

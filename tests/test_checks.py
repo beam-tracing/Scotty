@@ -165,6 +165,28 @@ def test_vacuum_numerical_refuses_boundary_conditions(tmp_path, Psi_BC_flag):
         )
 
 
+@pytest.mark.parametrize("ray_tracing_flag", [True, False])
+def test_vacuum_numerical_refuses_jax_derivatives(tmp_path, ray_tracing_flag):
+    """JAX derivatives miss the jump in Psi at the density kink where a
+    numerical vacuum launch enters the plasma, so the combination is refused
+    before anything is solved (and before JAX is imported), with the remedy
+    named. (The other launches still take JAX derivatives: tests/test_jax_*
+    run vacuum_analytic launches with them)"""
+    with pytest.raises(NotImplementedError) as err:
+        beam_me_up(
+            **_synthetic(
+                tmp_path,
+                launch_flag="vacuum_numerical",
+                Psi_BC_flag=None,
+                derivative_method="jax",
+                ray_tracing_flag=ray_tracing_flag,
+            )
+        )
+    message = str(err.value)
+    for words in ("vacuum_numerical", "jump in Psi", "finite-difference"):
+        assert words in message
+
+
 def test_boundary_flag_is_now_Psi_BC_flag(tmp_path, caplog):
     """C1: the v4 name `boundary_flag` is gone; it is an unused keyword"""
     with caplog.at_level(logging.WARNING, logger="scotty"):

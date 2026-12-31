@@ -33,6 +33,9 @@ tests = [
     "pytest-timeout",
     "pytest-xdist",
 ]
+jax = [
+    "jax",
+]
 docs = [
     "sphinx >= 5.3",
     "sphinx-book-theme >= 1.1.0",
