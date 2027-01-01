@@ -322,7 +322,7 @@ def second_harmonic_stop_message(
     return (
         f"The {'X' if X_mode else 'O'}-mode beam was stopped at the second harmonic of "
         f"the electron cyclotron resonance, at ({names}) = ({place}). "
-        f"{lost}. `second_harmonic_flag=\"pass\"` carries on through the layer, which the "
+        f'{lost}. `second_harmonic_flag="pass"` carries on through the layer, which the '
         f"cold-plasma equations allow; {absorption}"
     )
 
