@@ -556,6 +556,8 @@ class Parameters:
         closed flux surface; otherwise at it, 1.0"""
         try:
             if _reads_file(density_fit_method):
+                if ne_data_path is None:
+                    return 1.0
                 data = read_dat_file(ne_data_path)
             elif (
                 isinstance(density_fit_method, str)

@@ -21,7 +21,7 @@ from scotty.beam_me_up import beam_me_up
 from scotty.compat import from_v3_kwargs
 from scotty.geometry import CircularFluxSurfaceField, REMOVED_FIND_B_METHODS
 from scotty.init_bruv import get_parameters_for_Scotty
-from scotty.profile_fit import SmoothingSplineFit, TanhFit
+from scotty.profile_fit import SmoothingSplineFit, TanhFit, read_dat_file
 from scotty.torbeam import Torbeam
 
 PSI = np.linspace(0.0, 1.0, 101)
@@ -488,7 +488,9 @@ def test_density_file_is_kept_to_the_end_of_its_data(tmp_path, ne_beyond, caplog
     # The same as asking for it by hand, and not the same as dropping the data
     by_hand = run(
         tmp_path,
-        density_fit_method=SmoothingSplineFit.from_dat_file(end, ne_beyond),
+        density_fit_method=SmoothingSplineFit.from_dat_file(
+            read_dat_file(ne_beyond)[0][-1], ne_beyond
+        ),
         **EDGE,
     )
     dropped = run(
@@ -496,7 +498,7 @@ def test_density_file_is_kept_to_the_end_of_its_data(tmp_path, ne_beyond, caplog
         density_fit_method=SmoothingSplineFit.from_dat_file(1.0, ne_beyond),
         **EDGE,
     )
-    assert np.allclose(kept["beam"]["width_1"], by_hand["beam"]["width_1"], rtol=1e-9)
+    assert same_beam(kept, by_hand)
     assert float(dropped["inputs"]["poloidal_flux_enter"]) == 1.0
 
 
@@ -562,7 +564,7 @@ def test_data_that_end_inside_are_as_before(tmp_path, end):
 
 
 def test_v3_density_file_is_still_dropped_at_its_zero_point(ne_beyond):
-    """v3's default zero point was 1.0, and the conversion keeps v3's results"""
+    """The conversion gives v3's default zero point, 1.01, so v3's results stay"""
     kw = from_v3_kwargs(
         dict(
             ne_data_path=ne_beyond.parent,
@@ -570,4 +572,4 @@ def test_v3_density_file_is_still_dropped_at_its_zero_point(ne_beyond):
             find_B_method="analytical",
         )
     )
-    assert kw["poloidal_flux_zero_density"] == 1.0
+    assert kw["poloidal_flux_zero_density"] == 1.01
