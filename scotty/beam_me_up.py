@@ -337,9 +337,9 @@ def beam_me_up(
         What the ray does at the second harmonic of the electron cyclotron
         resonance, :math:`2 \omega_{ce} = \omega`: ``"stop"`` ends the ray
         and the output there (with a warning for the O-mode, which says
-        whether the beam had reached its cut-off),
-        ``"raise"`` raises a ``RuntimeError``, and ``"pass"`` carries on through it (the cold-plasma Hamiltonian is
-        regular there). A ray that starts on it raises unless the flag is
+        whether the beam had reached its cut-off), ``"raise"`` raises a
+        ``RuntimeError``, and ``"pass"`` carries on through it (the
+        cold-plasma Hamiltonian is regular there). A ray that starts on it raises unless the flag is
         ``"pass"``
     upper_hybrid_flag : {"stop", "raise"}, default "stop"
         What the X-mode does at the upper hybrid resonance,

@@ -290,24 +290,35 @@ def _first_resonance(tau_events: Dict[str, FloatArray]) -> Optional[str]:
     return min(fired, key=lambda name: tau_events[name][0]) if fired else None
 
 
-def second_harmonic_stop_message(q_stop: FloatArray, turned: bool) -> str:
+def passed_smallest_K(K_path: FloatArray) -> bool:
+    """Whether a ray had passed its smallest K (its cut-off, as `cutoff_index`
+    defines it) by the last point of ``K_path``, K along the ray"""
+    return bool(np.argmin(K_path) < len(K_path) - 1)
+
+
+def second_harmonic_stop_message(
+    q_stop: FloatArray, turned: bool, cartesian: bool = False
+) -> str:
     """The warning for an O-mode beam that is stopped at the second harmonic, at
-    `q_stop`. `turned` says whether the beam had passed its cut-off (the
-    smallest K) by then"""
+    `q_stop`. `turned` says whether the beam had passed its cut-off by then
+    (`passed_smallest_K`)"""
     if turned:
         lost = (
-            "This is after the cut-off, so the cut-off is right, but everything "
+            "This is after the cut-off, which is found as usual, but everything "
             "integrated along the beam leaves out the rest of the way out"
         )
     else:
         lost = (
-            "This is BEFORE its cut-off. The `cutoff_index` of the output is only the "
+            "K was still falling there, so the beam had NOT reached a cut-off (and it "
+            "may not have one). The `cutoff_index` of the output is only the "
             "last point reached, so the cut-off's location, wavenumber and mismatch, "
             "and the integrals along the beam, are not those of the DBS signal"
         )
+    names = "X, Y, Z in m" if cartesian else "R in m, zeta in rad, Z in m"
+    place = ", ".join(f"{float(x):.4g}" for x in q_stop)
     return (
         "The O-mode beam was stopped at the second harmonic of the electron "
-        f"cyclotron resonance, at q = {np.array2string(np.asarray(q_stop), precision=4)}. "
+        f"cyclotron resonance, at ({names}) = ({place}). "
         f"{lost}. `second_harmonic_flag=\"pass\"` carries on through the layer, which the "
         "cold-plasma equations allow; Scotty doesn't calculate the absorption there"
     )
@@ -706,7 +717,8 @@ def ray_tracing(
         log.warning(
             second_harmonic_stop_message(
                 soln_interp(tau_terminating_event)[:3],
-                turned=bool(np.argmin(K_path) < len(K_path) - 1),
+                turned=passed_smallest_K(K_path),
+                cartesian=cart,
             )
         )
 

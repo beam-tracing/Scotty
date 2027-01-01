@@ -9,7 +9,7 @@ import pytest
 
 from scotty.beam_me_up import beam_me_up
 from scotty.init_bruv import get_parameters_for_Scotty
-from scotty.ray_solver import second_harmonic_stop_message
+from scotty.ray_solver import passed_smallest_K, second_harmonic_stop_message
 
 STOPPED = "O-mode beam was stopped at the second harmonic"
 
@@ -31,7 +31,8 @@ def test_stop_before_the_cutoff_warns(tmp_path, caplog, ray_tracing_flag):
         tmp_path, caplog, B_T_axis=1.2, ray_tracing_flag=ray_tracing_flag
     )
     assert len(warned) == 1
-    assert "BEFORE its cut-off" in warned[0]
+    assert "had NOT reached a cut-off" in warned[0]
+    assert "(R in m, zeta in rad, Z in m) = (" in warned[0]
     assert 'second_harmonic_flag="pass"' in warned[0]
     # It is true: the "cut-off" is the last point, outside the one that the
     # beam reaches if it passes the layer
@@ -64,5 +65,10 @@ def test_X_mode_has_no_O_mode_warning(tmp_path, caplog):
 
 def test_message_after_the_cutoff():
     message = second_harmonic_stop_message(np.array([1.8, 0.1, 0.2]), turned=True)
-    assert "the cut-off is right" in message
-    assert "BEFORE" not in message
+    assert "after the cut-off" in message
+    assert "NOT" not in message
+
+
+def test_passed_smallest_K():
+    assert not passed_smallest_K(np.array([5.0, 4.0, 3.0, 2.0]))
+    assert passed_smallest_K(np.array([5.0, 3.0, 2.0, 2.5]))
