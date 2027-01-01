@@ -12,11 +12,13 @@ error is not the angle alone but K W, W / R_ray and the curvature of the
 wavefront (W is the beam's width and R_ray the ray's radius of curvature), so the
 power of a beam well away from normal incidence can be off too. The warning is for
 beams very near normal incidence, by K / K_0 at the cut-off (K_0 is the wavenumber in
-vacuum); the estimate for other beams is logged as information.
+vacuum). K / K_0 is the sine of the angle of incidence only for a beam that turns
+back; one that crosses the plasma can have a small K too, where it is deepest. The
+estimate for other beams is logged as information.
 `describe_cutoff` measures how near a beam is to that, and `find_power_ratio`
 estimates the error in the power from a slab. The estimate says how far to
 trust the power. It is not a correction to a measured power, as it depends on
-the turbulence spectrum.
+the turbulence spectrum, and on where that is cut off at low wavenumber.
 
 The estimate is relative to eq. (180), which averages the turbulence spectrum
 over k_perp,2. The integral of ``filterfun_all`` times ``delta_ne_sq`` in
@@ -36,13 +38,16 @@ SPECTRUM_CUT = 0.2
 # the angle of incidence, so this is 2.9 degrees
 K_OVER_K0_LIMIT = 0.05
 
-# The range where the slab's ratio was compared with full-wave calculations. The
-# beams compared had K / K_0 of 0.19 to 0.39 at the cut-off
+# The estimate is given only inside these limits. They are those of the full-wave
+# calculations it was compared with, except that larger K W is let through
 MIN_WIDTH_OVER_RAY_RADIUS = 0.09
 MAX_WIDTH_OVER_RAY_RADIUS = 0.38
 MIN_K_TIMES_WIDTH = 1.0
 MAX_WAVEFRONT_FACTOR = 4.0
-TESTED_K_OVER_K0 = (0.19, 0.39)
+# The beams compared had these at the cut-off. Outside them the estimate is given, and
+# called an extrapolation
+TESTED_K_OVER_K0 = (0.20, 0.39)
+TESTED_K_TIMES_WIDTH = (1.0, 7.0)
 # The beams tested in three dimensions were at least this much wider along B
 # than across it
 MIN_WIDTH_RATIO = 3.5
@@ -64,13 +69,22 @@ class CutoffBeam(NamedTuple):
     """The width along B over W"""
 
     @property
-    def in_tested_range(self) -> bool:
+    def gets_an_estimate(self) -> bool:
+        """Whether the estimate is given (`find_power_ratio`)"""
         return (
             MIN_WIDTH_OVER_RAY_RADIUS
             <= self.width_over_ray_radius
             <= MAX_WIDTH_OVER_RAY_RADIUS
             and self.K_times_width >= MIN_K_TIMES_WIDTH
             and self.wavefront_factor <= MAX_WAVEFRONT_FACTOR
+        )
+
+    @property
+    def is_extrapolated(self) -> bool:
+        """Whether K / K_0 or K W is outside the full-wave comparison"""
+        return not (
+            TESTED_K_OVER_K0[0] <= self.K_over_K0 <= TESTED_K_OVER_K0[1]
+            and TESTED_K_TIMES_WIDTH[0] <= self.K_times_width <= TESTED_K_TIMES_WIDTH[1]
         )
 
 
@@ -145,9 +159,11 @@ def _powers_in_slab(
 
 def find_power_ratio(beam: CutoffBeam) -> Optional[float]:
     """The estimated full-wave backscattered power over that of eq. (180), for a
-    turbulence spectrum k_perp^(-13/3) cut off below 0.2 x 2K; None outside the
-    range where the estimate was tested"""
-    if not beam.in_tested_range:
+    turbulence spectrum k_perp^(-13/3) cut off below 0.2 x 2K; None where W / R_ray,
+    K W or the wavefront factor is outside the limits above. Inside them it is also
+    given for beams unlike those it was tested on (`is_extrapolated`, O-mode, a
+    mismatch)"""
+    if not beam.gets_an_estimate:
         return None
     return _slab_power_ratio(beam)
 
@@ -172,44 +188,48 @@ def near_normal_incidence_message(
 ) -> Tuple[bool, str]:
     """Whether to warn, and the text for the log"""
     numbers = (
-        f"K / K_0 = {beam.K_over_K0:.3f} at the cut-off (0 is normal incidence; K_0 is "
-        "the wavenumber in vacuum), "
+        f"K / K_0 = {beam.K_over_K0:.4f} at the cut-off, where K is smallest (for a beam "
+        "that turns back, 0 is normal incidence; K_0 is the wavenumber in vacuum), "
         f"with K W = {beam.K_times_width:.2f}, "
         f"W / R_ray = {beam.width_over_ray_radius:.2f} and a wavefront factor of "
-        f"{beam.wavefront_factor:.2f}"
+        f"{beam.wavefront_factor:.2f} (W is the beam's width, R_ray the ray's radius of "
+        "curvature; the factor is 1 for a flat wavefront)"
     )
     warn = beam.K_over_K0 < K_OVER_K0_LIMIT
     if ratio is None:
         estimate = (
-            "No estimate of the error in the backscattered power is given: it was "
-            f"tested only for W / R_ray of {MIN_WIDTH_OVER_RAY_RADIUS} to "
+            "No estimate of the error in the backscattered power is given: it is "
+            f"given only for W / R_ray of {MIN_WIDTH_OVER_RAY_RADIUS} to "
             f"{MAX_WIDTH_OVER_RAY_RADIUS}, K W of "
             f"{MIN_K_TIMES_WIDTH:g} or more and wavefront factors up to "
             f"{MAX_WAVEFRONT_FACTOR:g}"
         )
     else:
-        low, high = TESTED_K_OVER_K0
         estimate = (
-            f"A full-wave calculation would give about {ratio:.2f} times the "
+            f"In a slab, a full-wave calculation would give about {ratio:.2f} times the "
             "backscattered power of beam tracing's eq. (180) (Hall-Chen 2022), for a "
-            "turbulence spectrum k_perp^(-13/3). Eq. (180) averages the spectrum over "
+            "turbulence spectrum k_perp^(-13/3) with nothing below "
+            f"{2 * SPECTRUM_CUT:g} K. Eq. (180) averages the spectrum over "
             "k_perp,2; the integral of `filterfun_all` times `delta_ne_sq` doesn't, "
             "and is larger. "
         )
         if beam.width_ratio < MIN_WIDTH_RATIO:
             estimate += (
                 "This beam isn't much wider along B than across it, for which "
-                "the estimate can be up to 31 % too low. It was tested"
+                "the estimate was up to 31 % too low in a scan of such slabs. "
             )
-        else:
-            estimate += "The estimate was good to about 10 % where it was tested:"
         estimate += (
-            f" K / K_0 of {low:g} to {high:g}, in X-mode, mostly in two "
-            "dimensions, with no mismatch. Don't use it to correct a measured power"
-        )
+            "The estimate was good to about 10 % where it was compared with full waves: "
+            "K / K_0 of {:.2f} to {:.2f} and K W of {:g} to {:g}, in X-mode, mostly in two "
+            "dimensions, with no mismatch. "
+        ).format(*TESTED_K_OVER_K0, *TESTED_K_TIMES_WIDTH)
+        if beam.is_extrapolated:
+            estimate += "This beam is outside that range, so it is an extrapolation. "
+        estimate += "Don't use it to correct a measured power"
     if warn:
         numbers = (
-            "The backscattered power may be wrong: the beam is near normal incidence, "
-            f"where beam tracing fails. {numbers}"
+            "The backscattered power may be wrong: K is very small at the cut-off. If "
+            "the beam turns back there, it is near normal incidence, where beam "
+            f"tracing leaves out part of the signal. {numbers}"
         )
     return warn, f"{numbers}. {estimate}"

@@ -45,11 +45,14 @@ New features
   sizes, and what to expect of diffrax at a looser ``rtol``.
 - A warning where the backscattered power may be wrong because the beam is near
   normal incidence (`scotty.diagnostics.near_normal`): where K / K\ :sub:`0` at the
-  cut-off is below 0.05, with K\ :sub:`0` the wavenumber in vacuum. The log also gives
+  cut-off, the smallest K along the beam, is below 0.05, with K\ :sub:`0` the wavenumber in vacuum. The log also gives
   the numbers that set the error, and a slab estimate of the full-wave power relative
   to eq. (180) of Hall-Chen 2022, for a turbulence spectrum
-  k\ :sub:`perp`\ :sup:`-13/3`, or says that the beam is outside the range where the
-  estimate was tested. Other runs log the same as information. No result changes.
+  k\ :sub:`perp`\ :sup:`-13/3` with nothing below 0.4 K. It says where the estimate
+  was tested, and gives none outside set limits. Beams with a larger K / K\ :sub:`0`
+  log the same as information. Nothing is logged for a run with
+  ``ray_tracing_flag=True``, or where K is smallest at an end of the ray. No result
+  changes.
 - ``write_output`` in `beam_me_up`: ``False`` writes no output file and only
   returns the output, for example for scans that keep their results in memory.
 
