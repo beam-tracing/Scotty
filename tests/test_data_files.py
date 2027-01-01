@@ -437,3 +437,137 @@ def test_v3_script_reads_the_same_files(tmp_path):
     extra = {name: value for name, value in kw.items() if name not in v4}
     assert not [name for name in extra if "data_path" in name or "interp" in name]
     assert same_beam(beam_me_up(**kw), beam_me_up(**v4, **extra))
+
+
+##################################################
+# Density data beyond the last closed flux surface (kept since 4.1.0)
+##################################################
+
+
+def write_edge_file(path, psi, values):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        f.write(f"{len(psi)}\n")
+        np.savetxt(f, np.column_stack((np.sqrt(psi), values)), fmt="%.12e")
+    return path
+
+
+def edge_density(psi):
+    """A density that is still 0.5 at psi = 1, and goes on falling beyond it"""
+    return 4.0 * np.exp(-2.1 * psi**2)
+
+
+PSI_BEYOND = np.linspace(0.0, 1.0818, 105)
+
+
+@pytest.fixture
+def ne_beyond(tmp_path):
+    return write_edge_file(
+        tmp_path / "data" / "ne_beyond.dat", PSI_BEYOND, edge_density(PSI_BEYOND)
+    )
+
+
+EDGE = dict(Psi_BC_flag="discontinuous", console_log_level="INFO")
+
+
+def test_density_file_is_kept_to_the_end_of_its_data(tmp_path, ne_beyond, caplog):
+    file = dict(density_fit_method="smoothing-spline-file", ne_data_path=ne_beyond)
+    with caplog.at_level(logging.INFO, logger="scotty.checks"):
+        kept = run(tmp_path, **file, **EDGE)
+    end = float(PSI_BEYOND[-1])
+    assert float(kept["inputs"]["poloidal_flux_zero_density"]) == pytest.approx(end)
+    assert float(kept["inputs"]["poloidal_flux_enter"]) == pytest.approx(end)
+    # The beam starts beyond the last closed flux surface, in the density of the data
+    psi = kept["beam"]["polflux"].values
+    assert psi[0] > 1.07
+    np.testing.assert_allclose(
+        kept["beam"]["electron_density"].values, edge_density(psi), rtol=1e-5
+    )
+    assert "beyond the last closed flux surface" in caplog.text
+    assert f"used out to {end:.6g}" in caplog.text
+    # The same as asking for it by hand, and not the same as dropping the data
+    by_hand = run(
+        tmp_path,
+        density_fit_method=SmoothingSplineFit.from_dat_file(end, ne_beyond),
+        **EDGE,
+    )
+    dropped = run(
+        tmp_path,
+        density_fit_method=SmoothingSplineFit.from_dat_file(1.0, ne_beyond),
+        **EDGE,
+    )
+    assert np.allclose(kept["beam"]["width_1"], by_hand["beam"]["width_1"], rtol=1e-9)
+    assert float(dropped["inputs"]["poloidal_flux_enter"]) == 1.0
+
+
+def test_density_arrays_are_kept_to_the_end_of_their_data(tmp_path):
+    kept = run(
+        tmp_path,
+        density_fit_method="smoothing-spline",
+        density_fit_parameters=[PSI_BEYOND, edge_density(PSI_BEYOND), 5, 0],
+        **EDGE,
+    )
+    assert float(kept["inputs"]["poloidal_flux_enter"]) == PSI_BEYOND[-1]
+
+
+def test_dropped_density_data_are_logged(tmp_path, ne_beyond, caplog):
+    with caplog.at_level(logging.INFO, logger="scotty.checks"):
+        run(
+            tmp_path,
+            density_fit_method=SmoothingSplineFit.from_dat_file(1.0, ne_beyond),
+            **EDGE,
+        )
+    assert "They are used out to 1, and the density is zero beyond 1" in caplog.text
+
+
+def test_entry_further_in_is_still_allowed(tmp_path, ne_beyond):
+    """Between 1 and the end of the data it raised before: the density was zero there"""
+    file = dict(density_fit_method="smoothing-spline-file", ne_data_path=ne_beyond)
+    for enter in (0.999, 1.05):
+        dt = run(tmp_path, poloidal_flux_enter=enter, **file, **EDGE)
+        assert float(dt["inputs"]["poloidal_flux_enter"]) == enter
+
+
+def test_data_that_end_in_zeros_end_at_the_first_zero(tmp_path):
+    """A spline through the zeros oscillates about zero: its positive parts
+    aren't plasma"""
+    psi = np.linspace(0.0, 1.2, 121)
+    values = np.clip(1.04 - psi, 0, None) * 4
+    file = write_edge_file(tmp_path / "data" / "ne_zeros.dat", psi, values)
+    dt = run(
+        tmp_path,
+        density_fit_method="smoothing-spline-file",
+        ne_data_path=file,
+        **EDGE,
+    )
+    assert float(dt["inputs"]["poloidal_flux_zero_density"]) == pytest.approx(1.04)
+    assert float(dt["inputs"]["poloidal_flux_enter"]) == pytest.approx(1.04, abs=2e-3)
+
+
+@pytest.mark.parametrize("end", [0.93, 1.0])
+def test_data_that_end_inside_are_as_before(tmp_path, end):
+    psi = np.linspace(0.0, end, 95)
+    file = write_edge_file(tmp_path / "data" / "ne_in.dat", psi, edge_density(psi))
+    named = run(
+        tmp_path,
+        density_fit_method="smoothing-spline-file",
+        ne_data_path=file,
+        **EDGE,
+    )
+    obj = run(
+        tmp_path, density_fit_method=SmoothingSplineFit.from_dat_file(1.0, file), **EDGE
+    )
+    assert float(named["inputs"]["poloidal_flux_zero_density"]) == 1.0
+    assert same_beam(named, obj)
+
+
+def test_v3_density_file_is_still_dropped_at_its_zero_point(ne_beyond):
+    """v3's default zero point was 1.0, and the conversion keeps v3's results"""
+    kw = from_v3_kwargs(
+        dict(
+            ne_data_path=ne_beyond.parent,
+            density_fit_method="smoothing-spline-file",
+            find_B_method="analytical",
+        )
+    )
+    assert kw["poloidal_flux_zero_density"] == 1.0

@@ -8,7 +8,7 @@ import numpy as np
 from scipy.interpolate import UnivariateSpline
 from scipy.optimize import bisect
 from scotty.typing import PathLike, ArrayLike
-from typing import Callable, Optional, List, Dict, Union, Sequence
+from typing import Callable, Optional, List, Dict, Tuple, Union, Sequence
 from warnings import warn
 
 log = logging.getLogger(__name__)
@@ -470,12 +470,7 @@ class SmoothingSplineFit(ProfileFit):
 
         """
 
-        fitting_data = np.fromfile(filename, dtype=float, sep="   ")
-        radialcoord_array = fitting_data[1::2]
-        fitting_array = fitting_data[2::2]
-        # Loading radial coord for now, makes it easier to benchmark
-        # with Torbeam. Hence, have to convert to poloidal flux
-        poloidal_flux_array = radialcoord_array**2
+        poloidal_flux_array, fitting_array = read_dat_file(filename)
 
         return cls(
             poloidal_flux_zero_profile,
@@ -487,6 +482,26 @@ class SmoothingSplineFit(ProfileFit):
 
     def _fit_impl(self, poloidal_flux):
         return self.spline(poloidal_flux)
+
+
+def read_dat_file(filename: PathLike) -> Tuple[np.ndarray, np.ndarray]:
+    """The poloidal fluxes and the values in a profile file (its format:
+    `SmoothingSplineFit.from_dat_file`)"""
+    data = np.fromfile(filename, dtype=float, sep="   ")
+    # The file holds sqrt(psi), which makes it easier to benchmark with Torbeam
+    return data[1::2] ** 2, data[2::2]
+
+
+def find_density_data_end(poloidal_flux: ArrayLike, density: ArrayLike) -> float:
+    """The poloidal flux where measured density data end: the last point, or,
+    if the data end in zeros, the first of those. (A spline through a row of
+    zeros can oscillate about zero, and its positive parts would look like
+    plasma.)"""
+    poloidal_flux, density = np.asarray(poloidal_flux), np.asarray(density)
+    nonzero = np.flatnonzero(density)
+    if len(nonzero) == 0:
+        return float(np.max(poloidal_flux))
+    return float(poloidal_flux[min(nonzero[-1] + 1, len(density) - 1)])
 
 
 ##################################################

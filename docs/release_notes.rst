@@ -81,6 +81,18 @@ Changes
   value, and the integrals of ``filterfun_r``, ``_b`` and ``_m``, which counted
   the vacuum, drop by 28 %, 56 % and 48 %. Those of the model spectra
   ``delta_ne_sq_-10_3`` and ``delta_ne_sq_-13_3`` drop by 13 % and 6 %.
+- Density data that go on beyond the last closed flux surface are kept. With
+  ``density_fit_method`` ``"smoothing-spline-file"`` or ``"smoothing-spline"``
+  and no zero point given, the density now goes to zero where the data end
+  (at their first zero, if they end in zeros), and the plasma starts there by
+  default. Before, the data beyond a poloidal flux of 1 were dropped without a
+  word, which often made the density jump there. Data that end at 1 or further
+  in give the same results as before, and so do a v3 script's arguments
+  converted by `scotty.compat.from_v3_kwargs`. A line in the log says where
+  the density ends. To drop the data still, give
+  ``density_fit_method=SmoothingSplineFit.from_dat_file(1.0, "ne.dat")``.
+  In a relativistic run, the zero point of a temperature given by name or file,
+  which follows the density's unless it is given, moves out with it.
 - The finite-difference derivatives of H are taken as one batched call of
   the stencil, which makes a whole `beam_me_up` run of DBS_synthetic 1.8 times
   faster (2.9 times with ``launch_flag="vacuum_numerical"``), with results the

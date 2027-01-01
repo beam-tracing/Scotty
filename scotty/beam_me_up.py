@@ -502,9 +502,16 @@ def beam_me_up(
         At and above this normalised poloidal flux, the electron density is
         zero. Must be at least ``poloidal_flux_enter``. ``None`` (the default)
         uses the zero point of ``density_fit_method`` when that is a profile
-        object (such as `scotty.profile_fit.QuadraticFit`), and 1.0 otherwise.
+        object (such as `scotty.profile_fit.QuadraticFit`). For density data
+        (``"smoothing-spline-file"`` or ``"smoothing-spline"``) it is where the
+        data end, if that is beyond the last closed flux surface (at the first
+        zero, if the data end in zeros). Otherwise it is 1.0.
         If it is given with a profile object, it must agree with the
         profile's zero point.
+
+        .. versionchanged:: 4.1.0
+           Density data were dropped beyond 1.0 by default. To drop them still,
+           give ``SmoothingSplineFit.from_dat_file(1.0, "ne.dat")``
 
         .. deprecated:: 4.0.0
            Give the zero point to the profile object instead (the first
@@ -576,7 +583,8 @@ def beam_me_up(
           example ``"quadratic"`` with ``[4.0]``
 
         A named fit has its zero point at 1.0, unless the deprecated
-        ``poloidal_flux_zero_density`` is given. For another zero point,
+        ``poloidal_flux_zero_density`` is given. The two splines are zero
+        where their data end instead, if that is further out. For another zero point,
         give a profile object, for example ``QuadraticFit(1.05, 4.0)``
     density_fit_parameters : sequence, optional
         Parameters of the named density fit (see ``density_fit_method``).
@@ -778,6 +786,7 @@ def beam_me_up(
         poloidal_flux_zero_density=params.poloidal_flux_zero_density,
         parameters=params.density_fit_parameters,
     )
+    params.log_density_data_end(density_fit)
     params.set_poloidal_flux_enter(density_fit)
 
     # Using the temperature data, create a fit as a function of poloidal
