@@ -731,9 +731,10 @@ class Parameters:
         zero_point = self.poloidal_flux_zero_density
         if data_end is None or data_end <= 1:
             return
+        used_to = min(data_end, zero_point, self.poloidal_flux_enter)
         log.info(
             f"The density data go on to poloidal flux {data_end:.6g}, beyond the last "
-            f"closed flux surface (1). They are used out to {min(data_end, zero_point):.6g}"
+            f"closed flux surface (1). They are used out to {used_to:.6g}"
             f", and the density is zero beyond {zero_point:.6g}, where it falls from "
             f"{float(density_fit(zero_point)):.3g} x 10^19 m^-3"
         )

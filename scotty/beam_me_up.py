@@ -504,8 +504,8 @@ def beam_me_up(
         uses the zero point of ``density_fit_method`` when that is a profile
         object (such as `scotty.profile_fit.QuadraticFit`). For density data
         (``"smoothing-spline-file"`` or ``"smoothing-spline"``) it is where the
-        data end, if that is beyond the last closed flux surface (at the first
-        zero, if the data end in zeros). Otherwise it is 1.0.
+        data end, if that is beyond the last closed flux surface (or
+        where they first fall below 1e-3 of their largest value). Otherwise it is 1.0.
         If it is given with a profile object, it must agree with the
         profile's zero point.
 
@@ -584,8 +584,8 @@ def beam_me_up(
 
         A named fit has its zero point at 1.0, unless the deprecated
         ``poloidal_flux_zero_density`` is given. The two splines are zero
-        where their data end instead, if that is further out. For another zero point,
-        give a profile object, for example ``QuadraticFit(1.05, 4.0)``
+        where their data end instead, if that is further out. For another zero
+        point, give a profile object, for example ``QuadraticFit(1.05, 4.0)``
     density_fit_parameters : sequence, optional
         Parameters of the named density fit (see ``density_fit_method``).
         Not used with a callable, and not allowed with
@@ -786,8 +786,8 @@ def beam_me_up(
         poloidal_flux_zero_density=params.poloidal_flux_zero_density,
         parameters=params.density_fit_parameters,
     )
-    params.log_density_data_end(density_fit)
     params.set_poloidal_flux_enter(density_fit)
+    params.log_density_data_end(density_fit)
 
     # Using the temperature data, create a fit as a function of poloidal
     # flux, i.e. temperature_fit(poloidal_flux) = temperature. Only used for

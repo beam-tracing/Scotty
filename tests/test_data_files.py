@@ -21,7 +21,12 @@ from scotty.beam_me_up import beam_me_up
 from scotty.compat import from_v3_kwargs
 from scotty.geometry import CircularFluxSurfaceField, REMOVED_FIND_B_METHODS
 from scotty.init_bruv import get_parameters_for_Scotty
-from scotty.profile_fit import SmoothingSplineFit, TanhFit, read_dat_file
+from scotty.profile_fit import (
+    SmoothingSplineFit,
+    TanhFit,
+    find_density_data_end,
+    read_dat_file,
+)
 from scotty.torbeam import Torbeam
 
 PSI = np.linspace(0.0, 1.0, 101)
@@ -544,6 +549,52 @@ def test_data_that_end_in_zeros_end_at_the_first_zero(tmp_path):
     )
     assert float(dt["inputs"]["poloidal_flux_zero_density"]) == pytest.approx(1.04)
     assert float(dt["inputs"]["poloidal_flux_enter"]) == pytest.approx(1.04, abs=2e-3)
+
+
+@pytest.mark.parametrize("tail", ["zeros", "padding", "noise", "negative"])
+def test_a_tail_about_zero_is_not_plasma(tmp_path, tail):
+    psi = np.linspace(0.0, 1.2, 121)
+    values = np.clip(1.045 - psi, 0, None) * 4
+    beyond = psi > 1.045
+    values[beyond] = {
+        "zeros": 0.0,
+        "padding": 1e-6,
+        "noise": 0.03 * np.cos(np.pi * (1 + np.arange(beyond.sum()))),
+        "negative": -0.01,
+    }[tail]
+    assert find_density_data_end(psi, values) == pytest.approx(1.05)
+    file = write_edge_file(tmp_path / "data" / "ne_tail.dat", psi, values)
+    dt = run(
+        tmp_path,
+        density_fit_method="smoothing-spline-file",
+        ne_data_path=file,
+        **EDGE,
+    )
+    assert 1.03 < float(dt["inputs"]["poloidal_flux_enter"]) <= 1.0501
+
+
+def test_the_log_gives_the_entry_if_that_is_further_in(tmp_path, ne_beyond, caplog):
+    with caplog.at_level(logging.INFO, logger="scotty.checks"):
+        run(
+            tmp_path,
+            density_fit_method="smoothing-spline-file",
+            ne_data_path=ne_beyond,
+            poloidal_flux_enter=1.0,
+            **EDGE,
+        )
+    assert "They are used out to 1," in caplog.text
+
+
+def test_a_temperature_that_ends_inside_the_density_raises(tmp_path, ne_beyond):
+    with pytest.raises(ValueError, match="temperature would be zero inside"):
+        run(
+            tmp_path,
+            density_fit_method="smoothing-spline-file",
+            ne_data_path=ne_beyond,
+            relativistic_flag=True,
+            temperature_fit_method=TanhFit(1.0, 4.0, -1.0),
+            **EDGE,
+        )
 
 
 @pytest.mark.parametrize("end", [0.93, 1.0])
