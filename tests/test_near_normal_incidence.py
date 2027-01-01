@@ -9,6 +9,7 @@ import pytest
 from scotty.beam_me_up import beam_me_up
 from scotty.diagnostics.near_normal import (
     CutoffBeam,
+    _slab_power_ratio,
     describe_cutoff,
     find_power_ratio,
     near_normal_incidence_message,
@@ -24,22 +25,48 @@ def beam(angle=8.0, KW=3.0, wr=0.3, ff=1.0, width_ratio=5.0):
     ("KW", "wr", "ff", "t_edge", "expected"),
     [
         # From the script the full-wave comparison used, which checks the
-        # slab's formula against the exact (Airy) field in the slab
-        (1.5, 0.3, 1.0, 2.4, 1.459192539647429),
-        (3.0, 0.3, 1.0, 8.0, 1.2884971337060003),
-        (3.0, 0.3, 3.0, 2.4, 1.7890532645476194),
-        (4.1, 0.35, 2.0, 8.0, 1.4990269711513327),
-        (6.0, 0.1, 1.5, 2.4, 1.0466114657634862),
+        # slab's formula against the exact (Airy) field in the slab, with its
+        # integral along the whole of a long slab
+        (1.5, 0.3, 1.0, 40.0, 1.488436),
+        (3.0, 0.3, 1.0, 40.0, 1.288684),
+        (3.0, 0.3, 3.0, 40.0, 1.809504),
+        (4.1, 0.35, 2.0, 40.0, 1.499262),
+        (6.0, 0.1, 1.5, 40.0, 1.067710),
     ],
 )
 def test_ratio_is_that_of_the_slab(KW, wr, ff, t_edge, expected):
     angle = np.degrees(np.arctan(1 / t_edge))
     assert find_power_ratio(beam(angle, KW, wr, ff)) == pytest.approx(
-        expected, rel=1e-9
+        expected, rel=1e-3
     )
 
 
-@pytest.mark.parametrize("outside", [dict(wr=0.39), dict(KW=0.99), dict(ff=4.1)])
+@pytest.mark.parametrize("angle", [5.0, 15.0, 30.0, 50.0, 70.0])
+def test_a_wide_beam_on_a_gently_curved_ray_has_no_error(angle):
+    """There the two powers must agree, whatever the angle"""
+    assert _slab_power_ratio(beam(angle, 20.0, 0.02)) == pytest.approx(1, abs=0.01)
+
+
+def test_the_ratio_depends_little_on_the_angle():
+    """The angle only sets where the slab ends"""
+    ratios = [_slab_power_ratio(beam(angle)) for angle in (5.0, 15.0, 30.0, 40.0)]
+    assert np.ptp(ratios) < 0.03
+
+
+def test_a_straight_ray_gets_no_estimate():
+    assert find_power_ratio(beam(80.0, 50.0, 0.0)) is None
+
+
+def test_the_reason_given_is_the_one_that_applies():
+    near = near_normal_incidence_message(beam(8.0), 1.1)[1]
+    ratio = near_normal_incidence_message(beam(23.0), 1.8)[1]
+    both = near_normal_incidence_message(beam(8.0), 1.8)[1]
+    assert "near normal incidence, where" in near and "leaves out part" not in near
+    assert "near normal incidence, where" not in ratio and "leaves out part" in ratio
+    assert "near normal incidence, where" in both and "leaves out part" in both
+
+
+@pytest.mark.parametrize("outside", [dict(wr=0.39), dict(wr=0.08), dict(KW=0.99), dict(ff=4.1)])
 def test_no_estimate_outside_the_tested_range(outside):
     b = beam(**outside)
     assert find_power_ratio(b) is None

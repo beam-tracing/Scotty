@@ -466,7 +466,8 @@ def dbs_analysis(
             }
         )
 
-        # Only where the beam turned: the smallest K isn't at an end of the ray
+        # Only if the ray reached its smallest K, which isn't then at an end of it.
+        # (A beam that crosses the plasma has one too, where it is deepest)
         i = int(analysis["cutoff_index"])
         if 0 < i < len_tau - 1:
             beam_at_cutoff = describe_cutoff(
