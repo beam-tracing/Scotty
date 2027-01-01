@@ -43,6 +43,13 @@ New features
   last step, and the last output points themselves, can be past the edge, and those
   points off by more than the tolerance; the docstring of `beam_me_up` gives the
   sizes, and what to expect of diffrax at a looser ``rtol``.
+- A warning where the backscattered power may be wrong because the beam is near
+  normal incidence (`scotty.diagnostics.near_normal`): within 10 degrees of it
+  at the cut-off, or where a slab estimate of the full-wave power is more than
+  1.3 times that of beam tracing, for a turbulence spectrum
+  k\ :sub:`perp`\ :sup:`-13/3`. It gives the angle, the numbers that set the
+  error and the estimate, or says that the beam is outside the range where the
+  estimate was tested. Other runs log the same as information. No result changes.
 - ``write_output`` in `beam_me_up`: ``False`` writes no output file and only
   returns the output, for example for scans that keep their results in memory.
 

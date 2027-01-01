@@ -16,6 +16,11 @@ import xarray as xr
 from scotty.antenna.gaussian import find_waist
 from scotty.checks import VALID_FIELDS
 from scotty.data_io import CARTESIAN_VECTOR_COMPONENTS
+from scotty.diagnostics.near_normal import (
+    describe_cutoff,
+    find_power_ratio,
+    near_normal_incidence_message,
+)
 from scotty.fun_general import (
     dot,
     make_unit_vector_from_cross_product,
@@ -460,6 +465,22 @@ def dbs_analysis(
                 ),
             }
         )
+
+        # Only where the beam turned: the smallest K isn't at an end of the ray
+        i = int(analysis["cutoff_index"])
+        if 0 < i < len_tau - 1:
+            beam_at_cutoff = describe_cutoff(
+                K_magnitude[i],
+                launch_wavenumber,
+                float(analysis["ray_curvature_kappa_magnitude"][i]),
+                M_xx[i],
+                M_xy[i],
+                M_yy[i],
+            )
+            warn, message = near_normal_incidence_message(
+                beam_at_cutoff, find_power_ratio(beam_at_cutoff)
+            )
+            (log.warning if warn else log.info)(message)
 
     else:
         log.debug(

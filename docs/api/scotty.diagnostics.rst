@@ -10,3 +10,4 @@ Submodules
    :maxdepth: 4
 
    scotty.diagnostics.dbs
+   scotty.diagnostics.near_normal
