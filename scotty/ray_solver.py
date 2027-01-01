@@ -290,6 +290,29 @@ def _first_resonance(tau_events: Dict[str, FloatArray]) -> Optional[str]:
     return min(fired, key=lambda name: tau_events[name][0]) if fired else None
 
 
+def second_harmonic_stop_message(q_stop: FloatArray, turned: bool) -> str:
+    """The warning for an O-mode beam that is stopped at the second harmonic, at
+    `q_stop`. `turned` says whether the beam had passed its cut-off (the
+    smallest K) by then"""
+    if turned:
+        lost = (
+            "This is after the cut-off, so the cut-off is right, but everything "
+            "integrated along the beam leaves out the rest of the way out"
+        )
+    else:
+        lost = (
+            "This is BEFORE its cut-off. The `cutoff_index` of the output is only the "
+            "last point reached, so the cut-off's location, wavenumber and mismatch, "
+            "and the integrals along the beam, are not those of the DBS signal"
+        )
+    return (
+        "The O-mode beam was stopped at the second harmonic of the electron "
+        f"cyclotron resonance, at q = {np.array2string(np.asarray(q_stop), precision=4)}. "
+        f"{lost}. `second_harmonic_flag=\"pass\"` carries on through the layer, which the "
+        "cold-plasma equations allow; Scotty doesn't calculate the absorption there"
+    )
+
+
 def handle_terminating_event(
     tau_events: Dict[str, FloatArray],
     ray_parameters_events: FloatArray,
@@ -674,6 +697,17 @@ def ray_tracing(
     else:
         tau_arr_resampled = np.linspace(
             start=0, stop=tau_terminating_event, num=len_tau - 1, endpoint=False
+        )
+
+    if resonance == "second_harmonic" and not X_mode:
+        q0, _, _, K0, K1, K2 = soln_interp(tau_arr_resampled)
+        cart = isinstance(hamiltonian.field, MagneticField_Cartesian)
+        K_path = find_K_magnitude(cart, K0, K1, K2, q0)
+        log.warning(
+            second_harmonic_stop_message(
+                soln_interp(tau_terminating_event)[:3],
+                turned=bool(np.argmin(K_path) < len(K_path) - 1),
+            )
         )
 
     # q and K only for a ray-tracing run: the beam solver calculates them again
