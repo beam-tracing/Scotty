@@ -9,8 +9,10 @@ Hillesheim, PPCF 64, 095002 (2022) counts only turbulence that meets the Bragg
 condition at each point of the ray, while a real beam also scatters from
 smaller wavenumbers, where a falling spectrum has more power. What sets the
 error is not the angle alone but K W, W / R_ray and the curvature of the
-wavefront (W is the beam's width and R_ray the ray's radius of curvature), so a
-beam well away from normal incidence can have a large error too.
+wavefront (W is the beam's width and R_ray the ray's radius of curvature), so the
+power of a beam well away from normal incidence can be off too. The warning is for
+beams very near normal incidence, by K / K_0 at the cut-off (K_0 is the wavenumber in
+vacuum); the estimate for other beams is logged as information.
 `describe_cutoff` measures how near a beam is to that, and `find_power_ratio`
 estimates the error in the power from a slab. The estimate says how far to
 trust the power. It is not a correction to a measured power, as it depends on
@@ -30,17 +32,17 @@ import numpy as np
 SPECTRUM_POWER = -13 / 3
 SPECTRUM_CUT = 0.2
 
-# Warn within this many degrees of normal incidence, or above this power ratio
-ANGLE_LIMIT_DEG = 10.0
-RATIO_LIMIT = 1.3
+# Warn where K / K_0 at the cut-off is below this. In a slab, K / K_0 is the sine of
+# the angle of incidence, so this is 2.9 degrees
+K_OVER_K0_LIMIT = 0.05
 
 # The range where the slab's ratio was compared with full-wave calculations. The
-# beams compared were 11 to 23 degrees from normal incidence
+# beams compared had K / K_0 of 0.19 to 0.39 at the cut-off
 MIN_WIDTH_OVER_RAY_RADIUS = 0.09
 MAX_WIDTH_OVER_RAY_RADIUS = 0.38
 MIN_K_TIMES_WIDTH = 1.0
 MAX_WAVEFRONT_FACTOR = 4.0
-TESTED_ANGLES_DEG = (11.0, 23.0)
+TESTED_K_OVER_K0 = (0.19, 0.39)
 # The beams tested in three dimensions were at least this much wider along B
 # than across it
 MIN_WIDTH_RATIO = 3.5
@@ -49,9 +51,9 @@ MIN_WIDTH_RATIO = 3.5
 class CutoffBeam(NamedTuple):
     """The beam at its cut-off, as `find_power_ratio` needs it"""
 
-    angle_deg: float
-    """From normal incidence: arcsin(K / K_0), with K_0 the vacuum wavenumber,
-    the angle of incidence on a slab that would give this K at its cut-off"""
+    K_over_K0: float
+    """K over the wavenumber in vacuum: 0 at normal incidence, and the sine of the
+    angle of incidence in a slab"""
     K_times_width: float
     """K W"""
     width_over_ray_radius: float
@@ -86,7 +88,7 @@ def describe_cutoff(
     M_S = M_yy - M_xy**2 / M_xx
     width = np.sqrt(2 / np.imag(M_S))
     return CutoffBeam(
-        angle_deg=float(np.degrees(np.arcsin(min(K / K_vacuum, 1.0)))),
+        K_over_K0=float(K / K_vacuum),
         K_times_width=float(K * width),
         width_over_ray_radius=float(width * ray_curvature),
         wavefront_factor=float(np.hypot(1.0, width**2 * np.real(M_S) / 2)),
@@ -152,12 +154,13 @@ def find_power_ratio(beam: CutoffBeam) -> Optional[float]:
 
 def _slab_power_ratio(beam: CutoffBeam) -> float:
     """`find_power_ratio` without the check of the range"""
+    sine = min(beam.K_over_K0, 1.0)
     exact, eq180 = _powers_in_slab(
         beam.K_times_width,
         beam.width_over_ray_radius,
         max(beam.wavefront_factor, 1.0),
         # K_x^2 = K_0^2 - K^2 at the slab's edge
-        t_edge=max(1 / np.tan(np.radians(beam.angle_deg)), 0.1),
+        t_edge=max(np.sqrt(1 - sine**2) / sine, 0.1),
     )
     return (exact / (beam.width_over_ray_radius * np.sqrt(np.pi) / 2)) / (
         eq180 / beam.K_times_width
@@ -169,14 +172,13 @@ def near_normal_incidence_message(
 ) -> Tuple[bool, str]:
     """Whether to warn, and the text for the log"""
     numbers = (
-        f"The beam is {beam.angle_deg:.1f} deg from normal incidence at its cut-off "
-        "(arcsin(K / K_0) where K is smallest), "
+        f"K / K_0 = {beam.K_over_K0:.3f} at the cut-off (0 is normal incidence; K_0 is "
+        "the wavenumber in vacuum), "
         f"with K W = {beam.K_times_width:.2f}, "
         f"W / R_ray = {beam.width_over_ray_radius:.2f} and a wavefront factor of "
         f"{beam.wavefront_factor:.2f}"
     )
-    near_normal = beam.angle_deg < ANGLE_LIMIT_DEG
-    high_ratio = ratio is not None and ratio > RATIO_LIMIT
+    warn = beam.K_over_K0 < K_OVER_K0_LIMIT
     if ratio is None:
         estimate = (
             "No estimate of the error in the backscattered power is given: it was "
@@ -186,7 +188,7 @@ def near_normal_incidence_message(
             f"{MAX_WAVEFRONT_FACTOR:g}"
         )
     else:
-        low, high = TESTED_ANGLES_DEG
+        low, high = TESTED_K_OVER_K0
         estimate = (
             f"A full-wave calculation would give about {ratio:.2f} times the "
             "backscattered power of beam tracing's eq. (180) (Hall-Chen 2022), for a "
@@ -202,16 +204,12 @@ def near_normal_incidence_message(
         else:
             estimate += "The estimate was good to about 10 % where it was tested:"
         estimate += (
-            f" {low:g} to {high:g} deg from normal incidence, in X-mode, mostly in two "
+            f" K / K_0 of {low:g} to {high:g}, in X-mode, mostly in two "
             "dimensions, with no mismatch. Don't use it to correct a measured power"
         )
-    reasons = []
-    if near_normal:
-        reasons.append("the beam is near normal incidence, where beam tracing fails")
-    if high_ratio:
-        reasons.append("beam tracing leaves out part of the signal of such a beam")
-    if reasons:
+    if warn:
         numbers = (
-            f"The backscattered power may be wrong: {', and '.join(reasons)}. {numbers}"
+            "The backscattered power may be wrong: the beam is near normal incidence, "
+            f"where beam tracing fails. {numbers}"
         )
-    return bool(reasons), f"{numbers}. {estimate}"
+    return warn, f"{numbers}. {estimate}"
