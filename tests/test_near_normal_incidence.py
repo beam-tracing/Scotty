@@ -104,7 +104,7 @@ def test_runs_say_it(tmp_path, caplog, poloidal, near):
     i = int(dt["beam"]["cutoff_index"])
     K = dt["solver"]["K_output_magnitude"].values
     angle = np.degrees(np.arcsin(K[i] / (2 * np.pi * 55e9 / 299792458.0)))
-    assert (angle < 10) is near
+    assert bool(angle < 10) == near
     assert f"is {angle:.1f} deg from normal incidence" in said[0].getMessage()
     if near:
         assert said[0].levelname == "WARNING"
