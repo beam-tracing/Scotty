@@ -290,6 +290,65 @@ def _first_resonance(tau_events: Dict[str, FloatArray]) -> Optional[str]:
     return min(fired, key=lambda name: tau_events[name][0]) if fired else None
 
 
+def find_cutoff_state(K_path: FloatArray) -> Literal["passed", "falling", "flat"]:
+    """What the output points of a ray say of its cut-off, where K is smallest (as
+    `cutoff_index` defines it). ``K_path`` is K along the ray. ``"passed"``: K is
+    larger again at the last point. ``"falling"``: it is smallest there, so a
+    cut-off, if there is one, is there or further on. ``"flat"``: K never fell
+    below its value at the start by more than 1e-4 of it, as in vacuum, where
+    rounding decides which point has the smallest"""
+    smallest = np.min(K_path)
+    if smallest > K_path[0] * (1 - 1e-4):
+        return "flat"
+    return "passed" if K_path[-1] > smallest else "falling"
+
+
+def second_harmonic_stop_message(
+    q_stop: FloatArray,
+    cutoff: Literal["passed", "falling", "flat"],
+    X_mode: bool,
+    cartesian: bool = False,
+) -> str:
+    """The warning for a beam that is stopped at the second harmonic, at
+    `q_stop`. `cutoff` is what `find_cutoff_state` says of it"""
+    if cutoff == "passed":
+        lost = (
+            "This is after the cut-off (where K is smallest), which is given to the "
+            "nearest output point, but everything integrated along the beam leaves "
+            "out the rest of the way out"
+        )
+    else:
+        if cutoff == "falling":
+            why = (
+                "K was smallest at the last output point, so NO cut-off was found "
+                "before the stop (and the beam may not have one). The `cutoff_index` "
+                "of the output is only that last point"
+            )
+        else:
+            why = (
+                "K had not fallen by more than 1e-4 of its value at the start of the "
+                "ray, so NO cut-off was found before the stop. The `cutoff_index` of the "
+                "output isn't one"
+            )
+        lost = (
+            f"{why}, so the cut-off's location, wavenumber and mismatch, and the "
+            "integrals along the beam, are not those of the DBS signal"
+        )
+    names = "X, Y, Z in m" if cartesian else "R in m, zeta in rad, Z in m"
+    place = ", ".join(f"{float(x):.4g}" for x in q_stop)
+    absorption = "Scotty doesn't calculate the absorption there"
+    if cutoff == "flat":
+        absorption += " (in vacuum there is none)"
+    elif X_mode:
+        absorption += ", which is often strong for the X-mode"
+    return (
+        f"The {'X' if X_mode else 'O'}-mode beam was stopped at the second harmonic of "
+        f"the electron cyclotron resonance, at ({names}) = ({place}). "
+        f'{lost}. `second_harmonic_flag="pass"` carries on through the layer, which the '
+        f"cold-plasma equations allow; {absorption}"
+    )
+
+
 def handle_terminating_event(
     tau_events: Dict[str, FloatArray],
     ray_parameters_events: FloatArray,
@@ -674,6 +733,19 @@ def ray_tracing(
     else:
         tau_arr_resampled = np.linspace(
             start=0, stop=tau_terminating_event, num=len_tau - 1, endpoint=False
+        )
+
+    if resonance == "second_harmonic":
+        q0, _, _, K0, K1, K2 = soln_interp(tau_arr_resampled)
+        cart = isinstance(hamiltonian.field, MagneticField_Cartesian)
+        K_path = find_K_magnitude(cart, K0, K1, K2, q0)
+        log.warning(
+            second_harmonic_stop_message(
+                soln_interp(tau_terminating_event)[:3],
+                cutoff=find_cutoff_state(K_path),
+                X_mode=X_mode,
+                cartesian=cart,
+            )
         )
 
     # q and K only for a ray-tracing run: the beam solver calculates them again
