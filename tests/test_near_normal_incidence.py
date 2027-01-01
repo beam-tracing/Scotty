@@ -30,9 +30,8 @@ def beam(angle=2.0, KW=3.0, wr=0.3, ff=1.0, width_ratio=5.0):
 @pytest.mark.parametrize(
     ("KW", "wr", "ff", "t_edge", "expected"),
     [
-        # From the script the full-wave comparison used, which checks the
-        # slab's formula against the exact (Airy) field in the slab, with its
-        # integral along the whole of a long slab
+        # From a separate calculation, checked against the exact field in the
+        # slab, with its integral along the whole of a long slab
         (1.5, 0.3, 1.0, 40.0, 1.488436),
         (3.0, 0.3, 1.0, 40.0, 1.288684),
         (3.0, 0.3, 3.0, 40.0, 1.809504),
