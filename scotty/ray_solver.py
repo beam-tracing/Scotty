@@ -290,29 +290,49 @@ def _first_resonance(tau_events: Dict[str, FloatArray]) -> Optional[str]:
     return min(fired, key=lambda name: tau_events[name][0]) if fired else None
 
 
-def passed_smallest_K(K_path: FloatArray) -> bool:
-    """Whether a ray had passed its smallest K (its cut-off, as `cutoff_index`
-    defines it) by the last point of ``K_path``, K along the ray"""
-    return bool(np.argmin(K_path) < len(K_path) - 1)
+def find_cutoff_state(K_path: FloatArray) -> Literal["passed", "falling", "flat"]:
+    """What the output points of a ray say of its cut-off, where K is smallest (as
+    `cutoff_index` defines it). ``K_path`` is K along the ray. ``"passed"``: K is
+    larger again at the last point. ``"falling"``: it is smallest there, so a
+    cut-off, if there is one, is there or further on. ``"flat"``: K never fell
+    below its value at the start by more than 1e-4 of it, as in vacuum, where
+    rounding decides which point has the smallest"""
+    smallest = np.min(K_path)
+    if smallest > K_path[0] * (1 - 1e-4):
+        return "flat"
+    return "passed" if K_path[-1] > smallest else "falling"
 
 
 def second_harmonic_stop_message(
-    q_stop: FloatArray, turned: bool, X_mode: bool, cartesian: bool = False
+    q_stop: FloatArray,
+    cutoff: Literal["passed", "falling", "flat"],
+    X_mode: bool,
+    cartesian: bool = False,
 ) -> str:
     """The warning for a beam that is stopped at the second harmonic, at
-    `q_stop`. `turned` says whether the beam had passed its cut-off by then
-    (`passed_smallest_K`)"""
-    if turned:
+    `q_stop`. `cutoff` is what `find_cutoff_state` says of it"""
+    if cutoff == "passed":
         lost = (
-            "This is after the cut-off, which is found as usual, but everything "
-            "integrated along the beam leaves out the rest of the way out"
+            "This is after the cut-off (where K is smallest), which is given to the "
+            "nearest output point, but everything integrated along the beam leaves "
+            "out the rest of the way out"
         )
     else:
+        if cutoff == "falling":
+            why = (
+                "K was smallest at the last output point, so NO cut-off was found "
+                "before the stop (and the beam may not have one). The `cutoff_index` "
+                "of the output is only that last point"
+            )
+        else:
+            why = (
+                "K had not fallen below its value at the start of the ray, so NO "
+                "cut-off was found before the stop. The `cutoff_index` of the "
+                "output isn't one"
+            )
         lost = (
-            "K was still falling there, so the beam had NOT reached a cut-off (and it "
-            "may not have one). The `cutoff_index` of the output is only the "
-            "last point reached, so the cut-off's location, wavenumber and mismatch, "
-            "and the integrals along the beam, are not those of the DBS signal"
+            f"{why}, so the cut-off's location, wavenumber and mismatch, and the "
+            "integrals along the beam, are not those of the DBS signal"
         )
     names = "X, Y, Z in m" if cartesian else "R in m, zeta in rad, Z in m"
     place = ", ".join(f"{float(x):.4g}" for x in q_stop)
@@ -720,7 +740,7 @@ def ray_tracing(
         log.warning(
             second_harmonic_stop_message(
                 soln_interp(tau_terminating_event)[:3],
-                turned=passed_smallest_K(K_path),
+                cutoff=find_cutoff_state(K_path),
                 X_mode=X_mode,
                 cartesian=cart,
             )

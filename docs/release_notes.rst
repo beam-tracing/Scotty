@@ -83,8 +83,8 @@ Changes
   ``delta_ne_sq_-10_3`` and ``delta_ne_sq_-13_3`` drop by 13 % and 6 %.
 - A beam that is stopped at the second harmonic of the electron
   cyclotron resonance, as it is by default, now logs a warning. It says where the
-  beam stopped and whether it had reached a cut-off by then; if not,
-  ``cutoff_index`` is only the last point reached. Before, one line of
+  beam stopped and whether a cut-off was found before that; if not, the
+  ``cutoff_index`` of the output isn't one. Before, one line of
   information said that the layer was reached. The results are unchanged.
 - The finite-difference derivatives of H are taken as one batched call of
   the stencil, which makes a whole `beam_me_up` run of DBS_synthetic 1.8 times
