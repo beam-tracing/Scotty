@@ -624,3 +624,57 @@ def test_v3_density_file_is_still_dropped_at_its_zero_point(ne_beyond):
         )
     )
     assert kw["poloidal_flux_zero_density"] == 1.01
+
+
+def test_data_that_fall_to_nothing_inside_end_at_1(tmp_path):
+    """The zero point is never put inside the last closed flux surface"""
+    psi = np.linspace(0.0, 1.2, 121)
+    values = np.clip(0.955 - psi, 0, None) * 4
+    assert find_density_data_end(psi, values) == pytest.approx(0.96)
+    file = write_edge_file(tmp_path / "data" / "ne_low.dat", psi, values)
+    dt = run(
+        tmp_path,
+        density_fit_method="smoothing-spline-file",
+        ne_data_path=file,
+        **EDGE,
+    )
+    assert float(dt["inputs"]["poloidal_flux_zero_density"]) == 1.0
+
+
+def test_the_end_is_looked_for_outside_the_peak():
+    psi = [0.0, 0.3, 0.6, 1.0, 1.05, 1.1]
+    # A low value inside the peak doesn't end the data, and one equal to 1e-3 of it does
+    assert find_density_data_end(psi, [0.0, 2.0, 4.0, 1.0, 0.004, 0.003]) == 1.05
+    assert find_density_data_end(psi, [0.0, 2.0, 4.0, 1.0, 0.0041, 0.0041]) == 1.1
+
+
+def test_an_antenna_inside_the_data_raises(tmp_path, ne_beyond):
+    """R = 2.01 m is outside the last closed flux surface (2.0 m), but not outside
+    the data"""
+    launch = dict(launch_position=np.array([2.01, 0.0, 0.0]), **EDGE)
+    with pytest.raises(RuntimeError, match="inside the plasma"):
+        run(
+            tmp_path,
+            density_fit_method="smoothing-spline-file",
+            ne_data_path=ne_beyond,
+            **launch,
+        )
+
+
+def test_jax_refuses_a_temperature_file_that_ends_inside_the_density(
+    tmp_path, ne_beyond
+):
+    pytest.importorskip("jax")
+    psi = np.linspace(0.0, 1.0, 101)
+    Te = write_edge_file(tmp_path / "data" / "Te.dat", psi, 2.0 - 1.5 * psi)
+    with pytest.raises(NotImplementedError, match="kink in the temperature"):
+        run(
+            tmp_path,
+            density_fit_method="smoothing-spline-file",
+            ne_data_path=ne_beyond,
+            relativistic_flag=True,
+            temperature_fit_method="smoothing-spline-file",
+            Te_data_path=Te,
+            derivative_method="jax",
+            **EDGE,
+        )

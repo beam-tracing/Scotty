@@ -21,7 +21,8 @@ example `scotty.geometry.EFITField.from_MAST_saved`), a TORBEAM topfile
 object from `scotty.profile_fit`, the name of a fit with
 ``density_fit_parameters``, or ``"smoothing-spline-file"`` with the path of
 the file in ``ne_data_path``. Density data that go on beyond the last closed
-flux surface are used as far as they go; the log says where the density ends.
+flux surface are used to their end, or to where they fall to 1e-3 of their peak; the
+log says where the density ends.
 
 A script written for Scotty v3 runs with
 ``beam_me_up(**scotty.compat.from_v3_kwargs(kwargs))`` (see

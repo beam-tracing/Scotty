@@ -7,7 +7,9 @@ v4.1.0 (unreleased)
 Faster runs, and two options that are off by default: exact derivatives of H,
 and compiled ray and beam solves.
 With the defaults, `beam_me_up() <scotty.beam_me_up.beam_me_up>` traces the
-same beam as 4.0.1, to within the noise of a one-ulp input change. The integrals
+same beam as 4.0.1, to within the noise of a one-ulp input change, unless measured
+density data go on beyond the last closed flux surface: they are now used to their
+end (see "Changes"). The integrals
 of the DBS analysis change: they now count the beam up to where it leaves the
 plasma, and nothing outside it (see "Changes"). The new
 options need the optional ``jax`` extra
@@ -81,24 +83,34 @@ Changes
   value, and the integrals of ``filterfun_r``, ``_b`` and ``_m``, which counted
   the vacuum, drop by 28 %, 56 % and 48 %. Those of the model spectra
   ``delta_ne_sq_-10_3`` and ``delta_ne_sq_-13_3`` drop by 13 % and 6 %.
-- Density data that go on beyond the last closed flux surface are kept. With
-  ``density_fit_method`` ``"smoothing-spline-file"`` or ``"smoothing-spline"``
-  and no zero point given, the density now goes to zero where the data end
-  (or first fall below 1e-3 of their largest value), and the plasma starts there by
-  default. Before, the data beyond a poloidal flux of 1 were dropped without a
-  word, which often made the density jump there. Data that end at 1 or further
-  in give the same results as before, and so do a v3 script's arguments
-  converted by `scotty.compat.from_v3_kwargs`. A line in the log says where
-  the density ends. To drop the data still, give
-  ``density_fit_method=SmoothingSplineFit.from_dat_file(1.0, "ne.dat")``.
-  If ``poloidal_flux_enter=1`` is given, the density no longer jumps to zero there.
-  In a relativistic run, the zero point of a temperature given by name or file,
-  which follows the density's unless it is given, moves out with it. This changes
-  a named temperature inside the plasma: ``"quadratic"`` with 4 keV on axis goes
-  from 0.76 to 1.23 keV at a poloidal flux of 0.9, for density data that end at
-  1.08. A temperature whose own zero point is 1 now raises an error, as it would be
-  zero inside the plasma; with ``derivative_method="jax"``, so do temperature data
-  that end inside the density's, if the beam crosses their end.
+- Measured density data that go on beyond the last closed flux surface are used to
+  their end. This is for ``density_fit_method`` ``"smoothing-spline-file"`` or
+  ``"smoothing-spline"`` with no zero point given
+  (``poloidal_flux_zero_density=None``, the default). The density now goes to zero
+  where the data end, or at the first point outside their peak that is at most 1e-3
+  of it, but never at a poloidal flux below 1. The plasma starts there by default.
+  Before, the data beyond 1 were dropped without a word, which often made the density
+  jump there. A line in the log says where the density ends. Data that end at 1 or
+  further in give the same results as before, and so do a v3 script's arguments
+  converted by `scotty.compat.from_v3_kwargs`.
+
+  - To drop the data still, give a zero point of 1:
+    ``SmoothingSplineFit.from_dat_file(1.0, "ne.dat")`` for a file and
+    ``SmoothingSplineFit(1.0, poloidal_flux, density)`` for arrays. Both take the
+    spline's order and smoothing as well, if yours aren't the defaults (5 and 0).
+  - If only ``poloidal_flux_enter=1`` is given, the plasma still starts there, but the
+    density no longer jumps to zero there.
+  - A run whose data reach as far as the antenna, or as far as the edge of the
+    magnetic field's grid, now raises an error that says the launch line starts inside
+    the plasma. A smaller ``poloidal_flux_enter`` avoids it.
+  - In a relativistic run, the zero point of a temperature given by name or file,
+    which follows the density's unless it is given, moves out with it. This changes
+    a named temperature inside the plasma: ``"quadratic"`` with 4 keV on axis goes
+    from 0.76 to 1.22 keV at a poloidal flux of 0.9, for density data that end at
+    1.08. Temperature data that end inside the density's are held at their last value
+    from there on; with ``derivative_method="jax"`` the run raises an error instead,
+    if the beam crosses their end. A temperature whose own zero point is inside
+    the start of the plasma raises an error, as it would be zero in the plasma.
 - The finite-difference derivatives of H are taken as one batched call of
   the stencil, which makes a whole `beam_me_up` run of DBS_synthetic 1.8 times
   faster (2.9 times with ``launch_flag="vacuum_numerical"``), with results the

@@ -494,8 +494,8 @@ def read_dat_file(filename: PathLike) -> Tuple[np.ndarray, np.ndarray]:
 
 def find_density_data_end(poloidal_flux: ArrayLike, density: ArrayLike) -> float:
     """The poloidal flux where measured density data end: the last point, or the
-    first one outside the largest density where the density is zero, negative or
-    below 1e-3 of the largest. (Beyond that, a file is padded, or holds noise
+    first one outside the largest density where the density is at most 1e-3 of the
+    largest (or zero, or negative). (Beyond that, a file is padded, or holds noise
     about zero, and the positive parts would look like plasma. So would those of
     a spline through a row of zeros, which oscillates.)"""
     poloidal_flux, density = np.asarray(poloidal_flux), np.asarray(density)

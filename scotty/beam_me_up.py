@@ -504,14 +504,15 @@ def beam_me_up(
         uses the zero point of ``density_fit_method`` when that is a profile
         object (such as `scotty.profile_fit.QuadraticFit`). For density data
         (``"smoothing-spline-file"`` or ``"smoothing-spline"``) it is where the
-        data end, if that is beyond the last closed flux surface (or
-        where they first fall below 1e-3 of their largest value). Otherwise it is 1.0.
+        data end, or the first point outside their peak that is at most 1e-3
+        of it, if that is beyond 1.0. Otherwise it is 1.0.
         If it is given with a profile object, it must agree with the
         profile's zero point.
 
         .. versionchanged:: 4.1.0
            Density data were dropped beyond 1.0 by default. To drop them still,
-           give ``SmoothingSplineFit.from_dat_file(1.0, "ne.dat")``
+           give ``SmoothingSplineFit.from_dat_file(1.0, "ne.dat")``, with the
+           order and the smoothing after the name if they aren't 5 and 0
 
         .. deprecated:: 4.0.0
            Give the zero point to the profile object instead (the first
