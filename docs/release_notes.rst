@@ -98,8 +98,11 @@ Changes
     ``SmoothingSplineFit.from_dat_file(1.0, "ne.dat")`` for a file and
     ``SmoothingSplineFit(1.0, poloidal_flux, density)`` for arrays. Both take the
     spline's order and smoothing as well, if yours aren't the defaults (5 and 0).
-  - If only ``poloidal_flux_enter=1`` is given, the plasma still starts there, but the
-    density no longer jumps to zero there.
+  - If only ``poloidal_flux_enter=1`` is given, the plasma still starts there, and the
+    density beyond it is not used.
+  - A smooth tail is also cut where it passes 1e-3 of the peak. With
+    ``Psi_BC_flag="continuous"`` the run is then refused, for the small jump that is
+    left: give the zero point, or use ``"discontinuous"``.
   - A run whose data reach as far as the antenna, or as far as the edge of the
     magnetic field's grid, now raises an error that says the launch line starts inside
     the plasma. A smaller ``poloidal_flux_enter`` avoids it.
