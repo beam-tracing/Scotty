@@ -297,9 +297,9 @@ def passed_smallest_K(K_path: FloatArray) -> bool:
 
 
 def second_harmonic_stop_message(
-    q_stop: FloatArray, turned: bool, cartesian: bool = False
+    q_stop: FloatArray, turned: bool, X_mode: bool, cartesian: bool = False
 ) -> str:
-    """The warning for an O-mode beam that is stopped at the second harmonic, at
+    """The warning for a beam that is stopped at the second harmonic, at
     `q_stop`. `turned` says whether the beam had passed its cut-off by then
     (`passed_smallest_K`)"""
     if turned:
@@ -316,11 +316,14 @@ def second_harmonic_stop_message(
         )
     names = "X, Y, Z in m" if cartesian else "R in m, zeta in rad, Z in m"
     place = ", ".join(f"{float(x):.4g}" for x in q_stop)
+    absorption = "Scotty doesn't calculate the absorption there"
+    if X_mode:
+        absorption += ", which is often strong for the X-mode"
     return (
-        "The O-mode beam was stopped at the second harmonic of the electron "
-        f"cyclotron resonance, at ({names}) = ({place}). "
+        f"The {'X' if X_mode else 'O'}-mode beam was stopped at the second harmonic of "
+        f"the electron cyclotron resonance, at ({names}) = ({place}). "
         f"{lost}. `second_harmonic_flag=\"pass\"` carries on through the layer, which the "
-        "cold-plasma equations allow; Scotty doesn't calculate the absorption there"
+        f"cold-plasma equations allow; {absorption}"
     )
 
 
@@ -710,7 +713,7 @@ def ray_tracing(
             start=0, stop=tau_terminating_event, num=len_tau - 1, endpoint=False
         )
 
-    if resonance == "second_harmonic" and not X_mode:
+    if resonance == "second_harmonic":
         q0, _, _, K0, K1, K2 = soln_interp(tau_arr_resampled)
         cart = isinstance(hamiltonian.field, MagneticField_Cartesian)
         K_path = find_K_magnitude(cart, K0, K1, K2, q0)
@@ -718,6 +721,7 @@ def ray_tracing(
             second_harmonic_stop_message(
                 soln_interp(tau_terminating_event)[:3],
                 turned=passed_smallest_K(K_path),
+                X_mode=X_mode,
                 cartesian=cart,
             )
         )
