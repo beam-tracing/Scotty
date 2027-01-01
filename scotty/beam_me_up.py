@@ -502,9 +502,17 @@ def beam_me_up(
         At and above this normalised poloidal flux, the electron density is
         zero. Must be at least ``poloidal_flux_enter``. ``None`` (the default)
         uses the zero point of ``density_fit_method`` when that is a profile
-        object (such as `scotty.profile_fit.QuadraticFit`), and 1.0 otherwise.
+        object (such as `scotty.profile_fit.QuadraticFit`). For density data
+        (``"smoothing-spline-file"`` or ``"smoothing-spline"``) it is where the
+        data end, or the first point outside their peak that is at most 1e-3
+        of it, if that is beyond 1.0. Otherwise it is 1.0.
         If it is given with a profile object, it must agree with the
         profile's zero point.
+
+        .. versionchanged:: 4.1.0
+           Density data were dropped beyond 1.0 by default. To drop them still,
+           give ``SmoothingSplineFit.from_dat_file(1.0, "ne.dat")``, with the
+           order and the smoothing after the name if they aren't 5 and 0
 
         .. deprecated:: 4.0.0
            Give the zero point to the profile object instead (the first
@@ -576,8 +584,9 @@ def beam_me_up(
           example ``"quadratic"`` with ``[4.0]``
 
         A named fit has its zero point at 1.0, unless the deprecated
-        ``poloidal_flux_zero_density`` is given. For another zero point,
-        give a profile object, for example ``QuadraticFit(1.05, 4.0)``
+        ``poloidal_flux_zero_density`` is given. The two splines are zero
+        where their data end instead, if that is further out. For another zero
+        point, give a profile object, for example ``QuadraticFit(1.05, 4.0)``
     density_fit_parameters : sequence, optional
         Parameters of the named density fit (see ``density_fit_method``).
         Not used with a callable, and not allowed with
@@ -779,6 +788,7 @@ def beam_me_up(
         parameters=params.density_fit_parameters,
     )
     params.set_poloidal_flux_enter(density_fit)
+    params.log_density_data_end(density_fit)
 
     # Using the temperature data, create a fit as a function of poloidal
     # flux, i.e. temperature_fit(poloidal_flux) = temperature. Only used for

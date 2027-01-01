@@ -8,7 +8,7 @@ import numpy as np
 from scipy.interpolate import UnivariateSpline
 from scipy.optimize import bisect
 from scotty.typing import PathLike, ArrayLike
-from typing import Callable, Optional, List, Dict, Union, Sequence
+from typing import Callable, Optional, List, Dict, Tuple, Union, Sequence
 from warnings import warn
 
 log = logging.getLogger(__name__)
@@ -470,12 +470,7 @@ class SmoothingSplineFit(ProfileFit):
 
         """
 
-        fitting_data = np.fromfile(filename, dtype=float, sep="   ")
-        radialcoord_array = fitting_data[1::2]
-        fitting_array = fitting_data[2::2]
-        # Loading radial coord for now, makes it easier to benchmark
-        # with Torbeam. Hence, have to convert to poloidal flux
-        poloidal_flux_array = radialcoord_array**2
+        poloidal_flux_array, fitting_array = read_dat_file(filename)
 
         return cls(
             poloidal_flux_zero_profile,
@@ -487,6 +482,26 @@ class SmoothingSplineFit(ProfileFit):
 
     def _fit_impl(self, poloidal_flux):
         return self.spline(poloidal_flux)
+
+
+def read_dat_file(filename: PathLike) -> Tuple[np.ndarray, np.ndarray]:
+    """The poloidal fluxes and the values in a profile file (its format:
+    `SmoothingSplineFit.from_dat_file`)"""
+    data = np.fromfile(filename, dtype=float, sep="   ")
+    # The file holds sqrt(psi), which makes it easier to benchmark with Torbeam
+    return data[1::2] ** 2, data[2::2]
+
+
+def find_density_data_end(poloidal_flux: ArrayLike, density: ArrayLike) -> float:
+    """The poloidal flux where measured density data end: the last point, or the
+    first one outside the largest density where the density is at most 1e-3 of the
+    largest (or zero, or negative). (Beyond that, a file is padded, or holds noise
+    about zero, and the positive parts would look like plasma. So would those of
+    a spline through a row of zeros, which oscillates.)"""
+    poloidal_flux, density = np.asarray(poloidal_flux), np.asarray(density)
+    peak = int(np.argmax(density))
+    low = np.flatnonzero(density[peak:] <= 1e-3 * density[peak])
+    return float(poloidal_flux[peak + low[0]] if len(low) else np.max(poloidal_flux))
 
 
 ##################################################

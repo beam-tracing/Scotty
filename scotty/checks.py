@@ -25,7 +25,12 @@ from scotty.geometry import (
     InterpolatedField_Cartesian,
     removed_find_B_method_error,
 )
-from scotty.profile_fit import ProfileFitLike, find_kinks
+from scotty.profile_fit import (
+    ProfileFitLike,
+    find_density_data_end,
+    find_kinks,
+    read_dat_file,
+)
 from scotty.typing import ArrayLike, FloatArray, ComplexFloatArray
 from typing import Literal, Optional, Sequence, Union, Tuple, cast, get_args
 import numpy as np
@@ -384,6 +389,9 @@ class Parameters:
             relativistic_flag,
             density_fit_method,
             temperature_fit_method,
+            self._find_default_zero_density(
+                density_fit_method, density_fit_parameters, ne_data_path
+            ),
         )
 
         ##################################################
@@ -539,6 +547,32 @@ class Parameters:
         else:
             return cast(VALID_LAUNCH_MODE_FLAGS, mode_flag_launch)
 
+    @staticmethod
+    def _find_default_zero_density(
+        density_fit_method, density_fit_parameters, ne_data_path
+    ) -> float:
+        """Where the density goes to zero if the user doesn't say: for measured
+        data (a file, or arrays), where the data end, if that is beyond the last
+        closed flux surface; otherwise at it, 1.0"""
+        try:
+            if _reads_file(density_fit_method):
+                if ne_data_path is None:
+                    return 1.0
+                data = read_dat_file(ne_data_path)
+            elif (
+                isinstance(density_fit_method, str)
+                and density_fit_method == "smoothing-spline"
+            ):
+                data = density_fit_parameters[:2]
+            else:
+                return 1.0
+            end = find_density_data_end(*data)
+        except (OSError, TypeError, ValueError, IndexError):
+            # Data that can't be read: the error is raised, with its reason,
+            # where the file is checked or the spline made
+            return 1.0
+        return max(1.0, end) if np.isfinite(end) else 1.0
+
     def _check_poloidal_flux_arguments(
         self,
         poloidal_flux_enter: Optional[float],
@@ -547,6 +581,7 @@ class Parameters:
         relativistic_flag: bool,
         density_fit_method=None,
         temperature_fit_method=None,
+        default_zero_density: float = 1.0,
     ) -> Tuple[float, float, float]:
         # A profile object (e.g. `QuadraticFit`) has its own zero point, which is
         # what the run uses; the arguments must agree with it, and default to it
@@ -574,7 +609,8 @@ class Parameters:
                     "example `QuadraticFit(1.0, 4.0)` for `'quadratic'` with "
                     "parameters `[4.0]`, or `SmoothingSplineFit.from_dat_file(1.0, "
                     "'ne.dat')` for a density file). Leaving it unset with a named "
-                    "fit or a file means a zero point of 1.0. With "
+                    "fit means a zero point of 1.0, and with density data, the "
+                    "end of the data if that is further out. With "
                     "`poloidal_flux_enter` unset, the plasma starts where the "
                     "density does",
                     FutureWarning,
@@ -585,7 +621,7 @@ class Parameters:
             "poloidal_flux_zero_density",
             poloidal_flux_zero_density,
             density_fit_method,
-            1.0,
+            default_zero_density,
         )
         # By default, the temperature goes to zero where the density does
         poloidal_flux_zero_temperature = zero_point(
@@ -684,6 +720,23 @@ class Parameters:
             self.poloidal_flux_zero_density,
             self.poloidal_flux_zero_temperature,
             self.relativistic_flag,
+        )
+
+    def log_density_data_end(self, density_fit) -> None:
+        """Say what happens to density data that go on beyond the last closed
+        flux surface, or beyond the zero point of the profile. (Data that stop
+        inside the last closed flux surface are covered by the line about
+        `poloidal_flux_enter`.)"""
+        data_end = getattr(density_fit, "poloidal_flux_data_end", None)
+        zero_point = self.poloidal_flux_zero_density
+        if data_end is None or data_end <= 1:
+            return
+        used_to = min(data_end, zero_point, self.poloidal_flux_enter)
+        log.info(
+            f"The density data go on to poloidal flux {data_end:.6g}, beyond the last "
+            f"closed flux surface (1). They are used out to {used_to:.6g}"
+            f", and the density is zero beyond {zero_point:.6g}, where it falls from "
+            f"{float(density_fit(zero_point)):.3g} x 10^19 m^-3"
         )
 
     def refuse_jax_kink_crossings(self, density_fit, temperature_fit, field) -> None:
