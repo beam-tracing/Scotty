@@ -626,19 +626,20 @@ def test_v3_density_file_is_still_dropped_at_its_zero_point(ne_beyond):
     assert kw["poloidal_flux_zero_density"] == 1.01
 
 
-def test_data_that_fall_to_nothing_inside_end_at_1(tmp_path):
-    """The zero point is never put inside the last closed flux surface"""
+def test_data_that_fall_to_nothing_inside_still_start_at_1(tmp_path):
+    """The zero point is never put inside the last closed flux surface. So the run
+    is refused, as it was before: the density is zero inside where it starts"""
     psi = np.linspace(0.0, 1.2, 121)
     values = np.clip(0.955 - psi, 0, None) * 4
     assert find_density_data_end(psi, values) == pytest.approx(0.96)
     file = write_edge_file(tmp_path / "data" / "ne_low.dat", psi, values)
-    dt = run(
-        tmp_path,
-        density_fit_method="smoothing-spline-file",
-        ne_data_path=file,
-        **EDGE,
-    )
-    assert float(dt["inputs"]["poloidal_flux_zero_density"]) == 1.0
+    with pytest.raises(ValueError, match=r"density is zero .*where it starts \(1\)"):
+        run(
+            tmp_path,
+            density_fit_method="smoothing-spline-file",
+            ne_data_path=file,
+            **EDGE,
+        )
 
 
 def test_the_end_is_looked_for_outside_the_peak():
