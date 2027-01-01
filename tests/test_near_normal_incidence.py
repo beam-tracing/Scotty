@@ -57,7 +57,9 @@ def test_a_straight_ray_gets_no_estimate():
     assert find_power_ratio(beam(80.0, 50.0, 0.0)) is None
 
 
-@pytest.mark.parametrize("outside", [dict(wr=0.39), dict(wr=0.08), dict(KW=0.99), dict(ff=4.1)])
+@pytest.mark.parametrize(
+    "outside", [dict(wr=0.39), dict(wr=0.08), dict(KW=0.99), dict(ff=4.1)]
+)
 def test_no_estimate_outside_the_tested_range(outside):
     b = beam(**outside)
     assert find_power_ratio(b) is None
