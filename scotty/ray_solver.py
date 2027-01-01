@@ -326,8 +326,8 @@ def second_harmonic_stop_message(
             )
         else:
             why = (
-                "K had not fallen below its value at the start of the ray, so NO "
-                "cut-off was found before the stop. The `cutoff_index` of the "
+                "K had not fallen by more than 1e-4 of its value at the start of the "
+                "ray, so NO cut-off was found before the stop. The `cutoff_index` of the "
                 "output isn't one"
             )
         lost = (
@@ -337,7 +337,9 @@ def second_harmonic_stop_message(
     names = "X, Y, Z in m" if cartesian else "R in m, zeta in rad, Z in m"
     place = ", ".join(f"{float(x):.4g}" for x in q_stop)
     absorption = "Scotty doesn't calculate the absorption there"
-    if X_mode:
+    if cutoff == "flat":
+        absorption += " (in vacuum there is none)"
+    elif X_mode:
         absorption += ", which is often strong for the X-mode"
     return (
         f"The {'X' if X_mode else 'O'}-mode beam was stopped at the second harmonic of "

@@ -104,7 +104,7 @@ def test_stop_in_vacuum_is_not_after_a_cutoff(tmp_path, caplog, toroidal):
     )
     assert float(stopped["solver"]["q_R_output"][-1]) > 2.05
     assert len(warned) == 1
-    assert "K had not fallen below its value at the start of the ray" in warned[0]
+    assert "K had not fallen by more than 1e-4 of its value at the start" in warned[0]
     assert "after the cut-off" not in warned[0]
 
 
@@ -116,6 +116,11 @@ def test_message(cutoff):
     assert "(X, Y, Z in m) = (1.8, 0.1, 0.2)" in message
     assert ("after the cut-off" in message) == (cutoff == "passed")
     assert ("NO cut-off was found" in message) == (cutoff != "passed")
+    in_X_mode = second_harmonic_stop_message(
+        np.array([1.8, 0.1, 0.2]), cutoff, X_mode=True
+    )
+    assert ("strong for the X-mode" in in_X_mode) == (cutoff != "flat")
+    assert ("in vacuum there is none" in in_X_mode) == (cutoff == "flat")
 
 
 @pytest.mark.parametrize(
