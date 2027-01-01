@@ -150,10 +150,12 @@ def test_runs_say_it(tmp_path, caplog, poloidal, near):
     M_S = M[2] - M[1] ** 2 / M[0]
     W = np.sqrt(2 / M_S.imag)
     curvature = find_values(dt, "ray_curvature_kappa_magnitude")[i]
-    assert f"K W = {K[i] * W:.2f}," in text
+    assert f"K W = {K[i] * W:.3g}," in text
     assert f"W / R_ray = {W * curvature:.2f} and" in text
     assert f"wavefront factor of {abs(M_S) / M_S.imag:.2f} (" in text
     assert said[0].levelname == ("WARNING" if near else "INFO")
+    # The ray curves too sharply near normal incidence for an estimate
+    assert ("No estimate" in text) == near
 
 
 @pytest.mark.parametrize(

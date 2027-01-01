@@ -15,7 +15,7 @@ beams very near normal incidence, by K / K_0 at the cut-off (K_0 is the wavenumb
 vacuum). K / K_0 is the sine of the angle of incidence only for a beam that turns
 back; one that crosses the plasma can have a small K too, where it is deepest. The
 estimate for other beams is logged as information.
-`describe_cutoff` measures how near a beam is to that, and `find_power_ratio`
+`describe_cutoff` gives the numbers that set the error, and `find_power_ratio`
 estimates the error in the power from a slab. The estimate says how far to
 trust the power. It is not a correction to a measured power, as it depends on
 the turbulence spectrum, and on where that is cut off at low wavenumber.
@@ -129,8 +129,9 @@ def _powers_in_slab(
             k > 2 * SPECTRUM_CUT, np.maximum(k, 1e-9) ** SPECTRUM_POWER, 0.0
         )
 
-    # Half the turbulence wavenumber along the density gradient, close together
-    # near zero, and across it. Where the Bragg condition is met, X = K_x / K, so
+    # The exact power, from the exact field in the slab. X and Y are half the
+    # turbulence wavenumber along the density gradient, close together near zero, and
+    # across it. Where the Bragg condition is met, X = K_x / K, so
     # both powers below count the same stretch of the ray
     u = np.linspace(-np.arcsinh(t_edge), np.arcsinh(t_edge), 1601)
     X, dX = np.sinh(u), np.cosh(u) * (u[1] - u[0])
@@ -190,7 +191,7 @@ def near_normal_incidence_message(
     numbers = (
         f"K / K_0 = {beam.K_over_K0:.4f} at the cut-off, where K is smallest (for a beam "
         "that turns back, 0 is normal incidence; K_0 is the wavenumber in vacuum), "
-        f"with K W = {beam.K_times_width:.2f}, "
+        f"with K W = {beam.K_times_width:.3g}, "
         f"W / R_ray = {beam.width_over_ray_radius:.2f} and a wavefront factor of "
         f"{beam.wavefront_factor:.2f} (W is the beam's width, R_ray the ray's radius of "
         "curvature; the factor is 1 for a flat wavefront)"
@@ -210,13 +211,14 @@ def near_normal_incidence_message(
             "backscattered power of beam tracing's eq. (180) (Hall-Chen 2022), for a "
             "turbulence spectrum k_perp^(-13/3) with nothing below "
             f"{2 * SPECTRUM_CUT:g} K. Eq. (180) averages the spectrum over "
-            "k_perp,2; the integral of `filterfun_all` times `delta_ne_sq` doesn't, "
+            "k_perp,2; the integral of `filterfun_all` times `delta_ne_sq_-13_3` doesn't, "
             "and is larger. "
         )
         if beam.width_ratio < MIN_WIDTH_RATIO:
             estimate += (
-                "This beam isn't much wider along B than across it, for which "
-                "the estimate was up to 31 % too low in a scan of such slabs. "
+                "This beam isn't much wider along B than across it. For beams a "
+                "third to three times as wide along B, the slab in three dimensions "
+                "gave up to 31 % more than this estimate. "
             )
         estimate += (
             "The estimate was good to about 10 % where it was compared with full waves: "
